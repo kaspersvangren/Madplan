@@ -301,6 +301,16 @@ html[data-theme="dark"] .mark.frost{background:rgba(120,180,240,.18);color:#8fc2
 .ingliste .m{color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
 .gruppe{font-size:13px;color:var(--muted);margin:14px 0 2px;font-weight:600}
 .opskrifttekst{white-space:pre-wrap;font-size:15px;margin-top:6px}
+.opskrifttekst .il{display:block}
+/* "3 ingredienser mere ↓" — klistret til bunden af ingredienskassen,
+   med en blød overgang foroven, så det ses at listen fortsætter.   */
+.ingmere{
+  position:sticky;bottom:-8px;z-index:1;display:block;width:calc(100% + 36px);
+  margin:0 -18px -8px;padding:16px 18px 9px;text-align:center;
+  font-size:13px;font-weight:600;color:var(--mad);
+  background:linear-gradient(to bottom, transparent, var(--surface) 45%);
+}
+.ingmere[hidden]{display:none}
 /* Overskriften inde i ingredienskassen bliver hængende i kassens
    egen top, så man altid kan se hvad man kigger på. De negative
    margener gør baggrunden bred nok til også at dække kassens
@@ -1216,7 +1226,15 @@ html[data-theme="dark"] .menustjerne path{fill:#D9A63C;stroke:#3A2606}
 /* Afsnitsoverskrift i tilbudsarket. Samme udtryk som .gruppetop. */
 /* Tilbudskortet for en ret (v3.3.0). */
 .madfelt[data-madtil]{cursor:pointer}
-.dagrad.fremhaev{outline:2px solid var(--mad);outline-offset:2px;transition:outline-color .6s}
+/* Markeringen når man hopper fra kalenderens aftensmad. Den tegnes
+   INDE i rækkens egen kant (v3.13.0). Før var den en outline 4 px uden
+   for kanten, og rullefeltet (.scroll) har ingen luft foroven — så på
+   den øverste dag blev toppen af markeringen klippet af, lige under
+   datofeltet. Indeni kanten kan intet klippe den, og den ser ens ud på
+   alle dage. "I dag" har allerede 2 px kant og skal ikke have mere.  */
+.dagrad{transition:border-color .6s, box-shadow .6s}
+.dagrad.fremhaev{border-color:var(--mad);box-shadow:inset 0 0 0 1px var(--mad)}
+.dagrad.idag.fremhaev{box-shadow:none}
 .tilret-retnavn{display:flex;align-items:center;gap:8px;width:100%;font:inherit;background:none;
   border:0;padding:0;text-align:left;color:var(--ink)}
 .tilret-retnavn h3{flex:1;margin:0}
@@ -2567,7 +2585,7 @@ html[data-theme="dark"] .nemsum .linje span.naaet{background:#6DBE86}
 /* =======================================================================
    Indstillinger du kan skrue på
    ======================================================================= */
-const VERSION      = "3.12.0";  // tælles op ved hver ny udgave af filen
+const VERSION      = "3.13.0";  // tælles op ved hver ny udgave af filen
 const IDLE_MS      = 60000;   // millisekunder uden berøring før visningen går hjem til i dag
 const IDLE_ANDET_MS= 900000;  // det samme, men når man står i en anden fane end kalenderen (15 min)
 const IDLE_ARBEJDE_MS = 3600000; // og når der står en halvfærdig oprettelse åben (1 time)
@@ -3679,7 +3697,8 @@ function aabnRet(id){
     if(r.opskrift_ingredienser){
       h += '<div class="opskriftblok" id="opskriftblok">'
          +   '<button class="fold" id="fold-ing" aria-expanded="true"><span>Ingredienser til opskriften</span><span id="fold-tegn">▾</span></button>'
-         +   '<div class="opskrifttekst" id="opskrift-ing">'+esc(r.opskrift_ingredienser)+'</div>'
+         +   '<div class="opskrifttekst" id="opskrift-ing">' + ingLinjer(r.opskrift_ingredienser) + '</div>'
+         +   '<button class="ingmere" id="ing-mere" hidden></button>'
          + '</div>';
     }
     if(r.fremgangsmaade){
@@ -3720,8 +3739,45 @@ function aabnRet(id){
     document.getElementById("fold-tegn").textContent = aaben ? "▸" : "▾";
     maalIngh();
   };
+  const blok = document.getElementById("opskriftblok");
+  if(blok){
+    blok.addEventListener("scroll", ingMereTjek, { passive: true });
+    document.getElementById("ing-mere").onclick = () =>
+      blok.scrollBy({ top: Math.round(blok.clientHeight * 0.7), behavior: "smooth" });
+  }
   show("ret-back");
   maalIngh();
+}
+
+/* Hver linje i opskriftens ingrediensliste får sin egen blok, så det
+   kan tælles hvor mange der ligger under kassens kant. Tomme linjer
+   beholder deres luft med et hårdt mellemrum.                       */
+function ingLinjer(tekst){
+  return String(tekst || "").split(/\r?\n/).map(l =>
+    l.trim() ? '<span class="il">' + esc(l) + '</span>'
+             : '<span class="il tom"> </span>'
+  ).join("");
+}
+
+/* Ingredienskassen er kun 26 % af skærmen høj, og en lang liste
+   forsvandt stille under kanten (Hokkaidosuppen gemte tre). Nu står
+   der nederst i kassen hvor mange der er tilbage, så længe der er
+   nogen — og et tryk ruller ned til dem (v3.13.0).                 */
+function ingMereTjek(){
+  const blok = document.getElementById("opskriftblok");
+  const knap = document.getElementById("ing-mere");
+  const k    = document.getElementById("opskrift-ing");
+  if(!blok || !knap || !k) return;
+  if(k.style.display === "none"){ knap.hidden = true; return; }
+  const kant = blok.getBoundingClientRect().bottom
+             - (knap.hidden ? 0 : knap.getBoundingClientRect().height);
+  const skjulte = [...k.querySelectorAll(".il:not(.tom)")]
+    .filter(s => s.getBoundingClientRect().bottom > kant + 1).length;
+  const varSkjult = knap.hidden;
+  knap.hidden = skjulte === 0;
+  knap.textContent = skjulte === 1 ? "1 ingrediens mere ↓" : skjulte + " ingredienser mere ↓";
+  /* Dukker knappen op, dækker den selv en linje mere — tæl igen. */
+  if(varSkjult && !knap.hidden) ingMereTjek();
 }
 /* Ingredienskassen er klistret til toppen, og "Fremgangsmåde" skal
    klistre lige under den. Kassens højde kan ikke skrives fast: den
@@ -3733,6 +3789,7 @@ function maalIngh(){
   const blok = document.getElementById("opskriftblok");
   krop.style.setProperty("--ingh",
     (blok ? Math.round(blok.getBoundingClientRect().height) : 0) + "px");
+  ingMereTjek();
 }
 window.addEventListener("resize", maalIngh);
 window.addEventListener("orientationchange", maalIngh);
@@ -5047,7 +5104,20 @@ function opgRamme(id){
   return k ? k.closest(".opgkort, .dagopg .raekke") : null;
 }
 
+/* Et kryds der stadig er undervejs, tager ikke imod et nyt tryk på samme
+   opgave. 4/11 2026 lagde et dobbelttryk "15 minutter mavetid" ind to
+   gange: begge tryk nåede frem til lavNaesteOpgave, før det første
+   svar fra databasen var kommet hjem.                                */
+const krydsUndervejs = new Set();
+
 async function krydsAf(id){
+  if(krydsUndervejs.has(id)) return;
+  krydsUndervejs.add(id);
+  try { await krydsAfNu(id); }
+  finally { krydsUndervejs.delete(id); }
+}
+
+async function krydsAfNu(id){
   const o = opgaver.find(x => x.id === id); if(!o) return;
   const ny = o.faerdig_dato ? null : iso(new Date());
   const foer = o.faerdig_dato;
@@ -5094,14 +5164,31 @@ async function lavNaesteOpgave(o, udfoertDs){
     naeste = naesteForekomst(o.gentag, o.deadline, o.deadline);
   }
   if(!naeste) return;
+
+  /* Spørg databasen, ikke kun listen i telefonen: en anden telefon kan
+     have krydset den af, eller et tidligere tryk kan være nået frem uden
+     at listen her har set det endnu.                                   */
+  const tjek = await sb.from("opgaver").select("*").eq("fra_opgave", o.id).limit(1);
+  if(!tjek.error && tjek.data && tjek.data.length){
+    if(!opgaver.some(x => x.id === tjek.data[0].id)) opgaver.push(tjek.data[0]);
+    render();
+    return;
+  }
+
   const raekke = {
     titel: o.titel, beskrivelse: o.beskrivelse || "", deadline: naeste,
     personer: o.personer || [], gentag: o.gentag,
     gentag_fra_udfoert: !!o.gentag_fra_udfoert, fra_opgave: o.id
   };
   const { data, error } = await sb.from("opgaver").insert(raekke).select();
-  if(error){ vis("Kunne ikke lægge næste gang ind: " + error.message); return; }
-  if(data && data[0]) opgaver.push(data[0]);
+  if(error){
+    /* 23505: databasen har selv en regel om højst én næste gang pr.
+       opgave (opgaver_fra_opgave_unik). Så findes den allerede, og det
+       er ikke en fejl — der er bare ikke mere at gøre.                 */
+    if(error.code === "23505") return;
+    vis("Kunne ikke lægge næste gang ind: " + error.message); return;
+  }
+  if(data && data[0] && !opgaver.some(x => x.id === data[0].id)) opgaver.push(data[0]);
   render();
 }
 /* Fortryder man fluebenet, skal næste gang ikke blive staaende. */
