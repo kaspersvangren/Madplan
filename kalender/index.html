@@ -2585,7 +2585,7 @@ html[data-theme="dark"] .nemsum .linje span.naaet{background:#6DBE86}
 /* =======================================================================
    Indstillinger du kan skrue på
    ======================================================================= */
-const VERSION      = "3.15.0";  // tælles op ved hver ny udgave af filen
+const VERSION      = "3.15.1";  // tælles op ved hver ny udgave af filen
 const IDLE_MS      = 60000;   // millisekunder uden berøring før visningen går hjem til i dag
 const IDLE_ANDET_MS= 900000;  // det samme, men når man står i en anden fane end kalenderen (15 min)
 const IDLE_ARBEJDE_MS = 3600000; // og når der står en halvfærdig oprettelse åben (1 time)
@@ -12660,7 +12660,28 @@ document.getElementById("menu-close").onclick = () => hide("menu-back");
    bagved, når man vender tilbage til appen. INGEN preventDefault — linket
    skal stadig virke som et link. */
 document.getElementById("menu-historik").addEventListener("click", () => hide("menu-back"));
-document.getElementById("menu-julegaver").addEventListener("click", () => hide("menu-back"));
+/* Julegaver åbner i SAMME vindue, og så dur det ikke bare at lukke menuen
+   som ved historikken (v3.15.1). hide() rydder menuens skridt i browserens
+   historik med history.go(-1) et øjeblik efter — og en tilbagegang, der
+   kommer lige oven i et sidespring, AFBRYDER springet. I 3.15.0 skete der
+   derfor ingenting, når man trykkede.
+   Derfor: luk menuen, vent til tilbagegangen er overstået (den melder sig
+   som popstate), og gå FØRST derefter. Kommer der ingen tilbagegang, går
+   vi alligevel efter et øjeblik. */
+document.getElementById("menu-julegaver").addEventListener("click", ev => {
+  ev.preventDefault();
+  const maal = ev.currentTarget.href;
+  let gaaet = false;
+  const gaa = () => {
+    if(gaaet) return;
+    gaaet = true;
+    window.removeEventListener("popstate", gaa);
+    location.assign(maal);
+  };
+  window.addEventListener("popstate", gaa);
+  hide("menu-back");
+  setTimeout(gaa, 400);
+});
 document.getElementById("menu-reload").onclick = async () => { hide("menu-back"); await hentAlt(); };
 
 /* =======================================================================
