@@ -2080,6 +2080,13 @@ html[data-theme="dark"] .nemsum .linje span.naaet{background:#6DBE86}
          bogmærkes som alt andet.
          Stien er relativ, fordi historik.html ligger i samme mappe som
          beta.html og index.html. Flyttes filen, skal den her rettes med. -->
+    <!-- Julegaveplanen (v3.15.0): egen side i samme mappe, som deler appens
+         login. Åbner i SAMME vindue — den har selv en pil tilbage hertil —
+         så den føles som en del af appen og ikke som en fane ved siden af. -->
+    <a class="menu-row" id="menu-julegaver" href="julegaver.html">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5C11 3 12 8 12 8s1-5 4.5-5a2.5 2.5 0 0 1 0 5"/></svg>
+      Julegaver
+    </a>
     <a class="menu-row" id="menu-historik" href="historik.html" target="_blank" rel="noopener">
       <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l4-5 3 3 5-7"/></svg>
       Købshistorik
@@ -2578,7 +2585,7 @@ html[data-theme="dark"] .nemsum .linje span.naaet{background:#6DBE86}
 /* =======================================================================
    Indstillinger du kan skrue på
    ======================================================================= */
-const VERSION      = "3.14.0";  // tælles op ved hver ny udgave af filen
+const VERSION      = "3.15.0";  // tælles op ved hver ny udgave af filen
 const IDLE_MS      = 60000;   // millisekunder uden berøring før visningen går hjem til i dag
 const IDLE_ANDET_MS= 900000;  // det samme, men når man står i en anden fane end kalenderen (15 min)
 const IDLE_ARBEJDE_MS = 3600000; // og når der står en halvfærdig oprettelse åben (1 time)
@@ -12653,6 +12660,7 @@ document.getElementById("menu-close").onclick = () => hide("menu-back");
    bagved, når man vender tilbage til appen. INGEN preventDefault — linket
    skal stadig virke som et link. */
 document.getElementById("menu-historik").addEventListener("click", () => hide("menu-back"));
+document.getElementById("menu-julegaver").addEventListener("click", () => hide("menu-back"));
 document.getElementById("menu-reload").onclick = async () => { hide("menu-back"); await hentAlt(); };
 
 /* =======================================================================

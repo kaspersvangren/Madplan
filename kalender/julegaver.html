@@ -1,0 +1,1280 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#121412">
+<meta name="robots" content="noindex">
+<title>Julegaver</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<!-- Temaet sættes før første tegning, så siden ikke blinker hvid i mørk tilstand.
+     Samme nøgle som appen selv bruger. -->
+<script>
+try{ var t = localStorage.getItem("kalender-tema"); if(t) document.documentElement.setAttribute("data-theme", t); }catch(e){}
+</script>
+<style>
+/* =====================================================================
+   Julegaver — underside til "Vores Hverdag" (v3.15.0, november 2026)
+   Farver og skrift er appens egne. Julen har fået én farve for sig
+   selv (--jul), så siden ikke ligner resten, men stadig hører til.
+   ===================================================================== */
+:root{
+  --bg:#F2F1ED; --surface:#FFFFFF; --ink:#1B1D1C; --muted:#71756F;
+  --line:#D8D5CE; --chip:#F2F1ED;
+  --jul:#A63A30; --jul-bg:#F6E4E0; --jul-ink:#FFFFFF;
+  --gran:#4F7A55; --gran-bg:#DDEADC;
+  --guld:#9A6F12; --guld-bg:#F6ECD2;
+  --blaa:#3F7595; --blaa-bg:#D6E6F0;
+  --skygge:0 1px 2px rgba(27,29,28,.06), 0 8px 22px rgba(27,29,28,.06);
+  --radius:14px; --tap:44px;
+  --font-display:"Bricolage Grotesque","Inter",system-ui,sans-serif;
+  --font-body:"Inter",system-ui,-apple-system,sans-serif;
+}
+html[data-theme="dark"]{
+  --bg:#121412; --surface:#1C1F1B; --ink:#ECEBE5; --muted:#9B9E96;
+  --line:#32362F; --chip:#252821;
+  --jul:#E0766A; --jul-bg:#3A211E; --jul-ink:#1A0F0D;
+  --gran:#8FBE95; --gran-bg:#27331F;
+  --guld:#D9B255; --guld-bg:#33290F;
+  --blaa:#8FB8D4; --blaa-bg:#1E2D3B;
+  --skygge:0 1px 2px rgba(0,0,0,.3), 0 8px 22px rgba(0,0,0,.28);
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;padding:0}
+body{
+  background:var(--bg);color:var(--ink);font-family:var(--font-body);
+  font-size:16px;line-height:1.38;-webkit-font-smoothing:antialiased;
+  -webkit-text-size-adjust:100%;
+  padding-bottom:calc(96px + env(safe-area-inset-bottom));
+  overflow-x:hidden;
+}
+button,input,textarea{font:inherit;color:inherit}
+button{background:none;border:none;cursor:pointer;padding:0}
+a{color:inherit}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px;border-radius:6px}
+.tal{font-variant-numeric:tabular-nums}
+
+/* ---------- top ---------- */
+.top{
+  position:sticky;top:0;z-index:20;background:var(--bg);
+  padding:calc(10px + env(safe-area-inset-top)) 14px 0;
+}
+.toprad{display:flex;align-items:center;gap:6px;min-height:var(--tap)}
+.tilbage{
+  width:var(--tap);height:var(--tap);margin-left:-8px;flex:none;border-radius:50%;
+  display:grid;place-items:center;text-decoration:none;
+}
+.toprad h1{
+  font-family:var(--font-display);font-weight:800;font-size:25px;letter-spacing:-.02em;
+  margin:0;flex:1;min-width:0;
+}
+.toprad h1 small{font:500 13px var(--font-body);color:var(--muted);letter-spacing:0;margin-left:6px}
+.status{font-size:12px;color:var(--muted);text-align:right;line-height:1.25}
+.status b{display:block;font-size:15px;color:var(--ink);font-weight:600}
+
+.faner{display:flex;gap:4px;margin-top:8px;border-bottom:1px solid var(--line)}
+.fane{
+  flex:1;min-height:var(--tap);padding:8px 4px 10px;font-weight:600;font-size:15px;color:var(--muted);
+  border-bottom:3px solid transparent;margin-bottom:-1px;white-space:nowrap;
+}
+.fane.valgt{color:var(--ink);border-bottom-color:var(--jul)}
+.fane .n{
+  display:inline-block;min-width:20px;padding:1px 6px;margin-left:5px;border-radius:10px;
+  background:var(--chip);border:1px solid var(--line);font-size:12px;font-weight:600;color:var(--muted);
+}
+.fane.valgt .n{background:var(--jul-bg);border-color:transparent;color:var(--jul)}
+
+main{padding:14px;max-width:640px;margin:0 auto}
+
+/* ---------- personvælger ---------- */
+.personer{
+  display:flex;gap:8px;overflow-x:auto;margin:0 -14px 14px;padding:2px 14px 6px;
+  scrollbar-width:none;-webkit-overflow-scrolling:touch;
+}
+.personer::-webkit-scrollbar{display:none}
+.pchip{
+  flex:none;min-height:var(--tap);padding:8px 14px;border-radius:22px;
+  background:var(--surface);border:1px solid var(--line);font-weight:500;font-size:15px;
+  display:flex;align-items:center;gap:7px;white-space:nowrap;
+}
+.pchip .n{font-size:12px;color:var(--muted);font-weight:600}
+.pchip.valgt{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.pchip.valgt .n{color:inherit;opacity:.7}
+.pchip.ny{border-style:dashed;color:var(--muted)}
+
+.persontop{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.persontop h2{font-family:var(--font-display);font-size:21px;font-weight:800;letter-spacing:-.015em;margin:0;flex:1;min-width:0}
+.persontop .sum{font-size:13px;color:var(--muted)}
+.ikonknap{
+  width:var(--tap);height:var(--tap);flex:none;border-radius:50%;display:grid;place-items:center;color:var(--muted);
+}
+.ikonknap:active{background:var(--chip)}
+
+/* ---------- gavekort ---------- */
+.gave{
+  background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);
+  box-shadow:var(--skygge);padding:12px;margin-bottom:10px;
+}
+.gave.faerdig{box-shadow:none;background:transparent}
+.gave.faerdig .gnavn{text-decoration:line-through;color:var(--muted)}
+.ghoved{display:flex;gap:12px;align-items:flex-start}
+.gbillede{
+  width:64px;height:64px;flex:none;border-radius:10px;object-fit:cover;background:var(--chip);
+  border:1px solid var(--line);
+}
+.gbillede.uden{display:grid;place-items:center;color:var(--muted);font-size:24px}
+.gtekst{flex:1;min-width:0}
+.gnavn{font-weight:600;font-size:16px;line-height:1.25;overflow-wrap:anywhere}
+.gmeta{font-size:13px;color:var(--muted);margin-top:3px;display:flex;flex-wrap:wrap;gap:2px 8px;align-items:baseline}
+.gmeta .pris{color:var(--ink);font-weight:600;font-size:14px}
+.gnote{font-size:13px;color:var(--muted);margin-top:5px;overflow-wrap:anywhere}
+.maerke{
+  display:inline-flex;align-items:center;gap:5px;margin-top:7px;padding:3px 9px;border-radius:12px;
+  font-size:12px;font-weight:600;
+}
+.maerke.vi{background:var(--gran-bg);color:var(--gran)}
+.maerke.de{background:var(--blaa-bg);color:var(--blaa)}
+
+.gknapper{display:flex;align-items:center;flex-wrap:wrap;gap:2px;margin:10px -4px -4px}
+.gknapper .luft{flex:1}
+/* Er der ikke plads på linjen, hopper knappen ned — men bliver i højre side. */
+.gknapper .trin, .gknapper .vaelg{margin-left:auto}
+.lille{
+  min-height:var(--tap);min-width:40px;padding:0 7px;border-radius:10px;font-size:13px;font-weight:500;
+  color:var(--muted);display:inline-flex;align-items:center;justify-content:center;gap:5px;text-decoration:none;
+}
+.lille:active{background:var(--chip)}
+.vaelg{
+  white-space:nowrap;flex:none;margin:2px 4px 2px 0;
+  min-height:40px;padding:0 16px;border-radius:20px;background:var(--jul);color:var(--jul-ink);
+  font-weight:600;font-size:14px;display:inline-flex;align-items:center;gap:6px;
+}
+.vaelg.sek{background:var(--chip);color:var(--ink);border:1px solid var(--line)}
+
+/* trin-knappen: Mangler -> Bestilt -> Købt (eller Ikke sagt -> Sagt) */
+.trin{
+  min-height:40px;padding:0 14px 0 10px;border-radius:20px;font-weight:600;font-size:14px;
+  display:inline-flex;align-items:center;gap:7px;border:1.5px solid var(--line);background:var(--surface);
+  white-space:nowrap;flex:none;margin:2px 4px 2px 0;
+}
+.trin i{width:18px;height:18px;border-radius:50%;border:2px solid currentColor;display:grid;place-items:center;font-style:normal;font-size:11px;line-height:1}
+.trin.mangler{color:var(--muted)}
+.trin.bestilt{color:var(--guld);background:var(--guld-bg);border-color:transparent}
+.trin.koebt,.trin.sagt{color:var(--gran);background:var(--gran-bg);border-color:transparent}
+.trin.koebt i,.trin.sagt i{background:currentColor}
+.trin.koebt i::after,.trin.sagt i::after{content:"✓";color:var(--gran-bg)}
+.trin.bestilt i::after{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+
+/* ---------- grupper i Vi køber / Ønsker ---------- */
+.gruppe{margin-bottom:22px}
+.gruppetop{display:flex;align-items:baseline;gap:8px;margin:0 2px 9px}
+.gruppetop h2{font-family:var(--font-display);font-size:19px;font-weight:800;letter-spacing:-.015em;margin:0;flex:1;min-width:0}
+.gruppetop .sum{font-size:13px;color:var(--muted);white-space:nowrap}
+.gruppeknapper{display:flex;gap:8px;margin:0 0 10px}
+.gruppeknapper .vaelg{flex:1;justify-content:center;margin:0}
+
+.overblik{
+  background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);
+  padding:14px;margin-bottom:18px;box-shadow:var(--skygge);
+}
+.overblik .tal-rad{display:flex;gap:14px}
+.overblik .tal-rad div{flex:1;min-width:0}
+.overblik b{display:block;font-family:var(--font-display);font-size:24px;font-weight:800;letter-spacing:-.02em}
+.overblik span{font-size:12px;color:var(--muted)}
+.bjaelke{height:8px;border-radius:4px;background:var(--chip);overflow:hidden;margin-top:12px;display:flex}
+.bjaelke i{display:block;height:100%}
+.bjaelke .k{background:var(--gran)}
+.bjaelke .b{background:var(--guld)}
+
+.tom{
+  text-align:center;color:var(--muted);padding:34px 20px;font-size:15px;
+  border:1.5px dashed var(--line);border-radius:var(--radius);
+}
+.tom .stor{font-size:34px;display:block;margin-bottom:8px}
+.tom b{color:var(--ink);display:block;font-size:16px;margin-bottom:4px}
+
+/* ---------- den faste Tilføj-knap ---------- */
+.fab{
+  position:fixed;left:50%;transform:translateX(-50%);z-index:30;
+  bottom:calc(18px + env(safe-area-inset-bottom));
+  min-height:54px;padding:0 24px;border-radius:27px;background:var(--jul);color:var(--jul-ink);
+  font-weight:600;font-size:16px;display:flex;align-items:center;gap:8px;
+  box-shadow:0 6px 20px rgba(166,58,48,.35), 0 2px 6px rgba(0,0,0,.15);white-space:nowrap;
+}
+
+/* ---------- ark ---------- */
+.slor{
+  position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.42);display:none;
+  align-items:flex-end;justify-content:center;
+}
+.slor.aaben{display:flex;animation:slorInd .2s ease-out}
+.ark{
+  background:var(--surface);width:100%;max-width:640px;max-height:92dvh;overflow-y:auto;
+  border-radius:20px 20px 0 0;padding:8px 18px calc(18px + env(safe-area-inset-bottom));
+  overscroll-behavior:contain;animation:arkInd .3s cubic-bezier(.32,.72,0,1);
+}
+@keyframes slorInd{from{background:rgba(0,0,0,0)}}
+@keyframes arkInd{from{transform:translateY(100%)}}
+@media (prefers-reduced-motion:reduce){.slor.aaben,.ark{animation:none}}
+.ark .haandtag{width:38px;height:4px;border-radius:2px;background:var(--line);margin:0 auto 10px}
+.arktop{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.arktop h2{font-family:var(--font-display);font-size:21px;font-weight:800;letter-spacing:-.015em;margin:0;flex:1}
+.felt{margin-top:14px}
+.felt > label, .felt > .lbl{display:block;font-size:13px;font-weight:600;color:var(--muted);margin-bottom:6px}
+.felt input[type=text], .felt input[type=url], .felt input[type=email], .felt input[type=password], .felt textarea{
+  width:100%;min-height:48px;padding:11px 13px;border:1.5px solid var(--line);border-radius:12px;
+  background:var(--bg);font-size:16px;
+}
+.felt textarea{min-height:70px;resize:vertical}
+.felt input:focus, .felt textarea:focus{outline:none;border-color:var(--ink)}
+.medknap{display:flex;gap:8px}
+.medknap input{flex:1;min-width:0}
+.medknap button{
+  flex:none;min-height:48px;padding:0 14px;border-radius:12px;border:1.5px solid var(--line);
+  font-weight:600;font-size:14px;background:var(--surface);
+}
+.opslag{
+  margin-top:8px;font-size:13px;color:var(--muted);display:flex;align-items:center;gap:8px;min-height:20px;
+}
+.opslag.fundet{color:var(--gran)}
+.opslag.fejl{color:var(--guld)}
+.snurre{width:14px;height:14px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--jul);animation:snur .7s linear infinite;flex:none}
+@keyframes snur{to{transform:rotate(360deg)}}
+.forhaand{display:flex;gap:12px;align-items:center;margin-top:12px}
+.forhaand img{width:72px;height:72px;border-radius:12px;object-fit:cover;border:1px solid var(--line);background:var(--chip)}
+.forhaand button{font-size:13px;color:var(--muted);text-decoration:underline;min-height:var(--tap)}
+.to{display:flex;gap:10px}
+.to > *{flex:1;min-width:0}
+
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{
+  min-height:var(--tap);padding:8px 14px;border-radius:22px;border:1.5px solid var(--line);
+  background:var(--surface);font-weight:500;font-size:15px;
+}
+.chip.valgt{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.delt{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.valg{
+  min-height:64px;padding:10px 12px;border-radius:12px;border:1.5px solid var(--line);text-align:left;
+  background:var(--surface);
+}
+.valg b{display:block;font-size:15px}
+.valg span{font-size:12px;color:var(--muted)}
+.valg.valgt.vi{border-color:var(--gran);background:var(--gran-bg)}
+.valg.valgt.de{border-color:var(--blaa);background:var(--blaa-bg)}
+.skift{display:flex;align-items:center;gap:12px;min-height:var(--tap)}
+.skift input{width:22px;height:22px;accent-color:var(--jul);flex:none}
+.skift span{font-size:15px}
+.skift small{display:block;color:var(--muted);font-size:12px}
+
+.arkknapper{display:flex;gap:10px;margin-top:20px}
+.stor{
+  flex:1;min-height:52px;border-radius:14px;font-weight:600;font-size:16px;
+  background:var(--jul);color:var(--jul-ink);
+}
+.stor.sek{background:var(--chip);color:var(--ink);border:1.5px solid var(--line);flex:0 0 auto;padding:0 18px}
+.stor:disabled{opacity:.5}
+.farlig{color:var(--jul);font-weight:600;font-size:14px;min-height:var(--tap);margin-top:10px;width:100%}
+.fejltekst{color:var(--jul);font-size:14px;margin-top:10px}
+
+/* ---------- toast ---------- */
+#toast{
+  position:fixed;left:50%;bottom:calc(86px + env(safe-area-inset-bottom));transform:translate(-50%,12px);
+  background:var(--ink);color:var(--bg);padding:11px 18px;border-radius:22px;font-size:14px;font-weight:500;
+  z-index:90;opacity:0;pointer-events:none;transition:opacity .18s, transform .18s;max-width:86vw;text-align:center;
+  box-shadow:0 6px 20px rgba(0,0,0,.25);
+}
+#toast.vis{opacity:1;transform:translate(-50%,0)}
+
+/* ---------- login / indlæsning ---------- */
+#vent{padding:60px 20px;text-align:center;color:var(--muted)}
+#login{max-width:340px;margin:40px auto;padding:0 20px}
+#login h2{font-family:var(--font-display);font-size:24px;font-weight:800;margin:0 0 4px}
+#login p{color:var(--muted);font-size:14px;margin:0}
+
+@media (min-width:520px){
+  .slor{align-items:center}
+  .ark{border-radius:20px;max-height:86dvh}
+  .ark .haandtag{display:none}
+}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="toprad">
+    <a class="tilbage" href="index.html" aria-label="Tilbage til Vores Hverdag">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+    </a>
+    <h1>Julegaver<small id="aar"></small></h1>
+    <div class="status" id="status" hidden></div>
+  </div>
+  <nav class="faner" id="faner" hidden>
+    <button class="fane valgt" data-fane="ideer">Idéer</button>
+    <button class="fane" data-fane="koeb">Vi køber<span class="n" id="n-koeb">0</span></button>
+    <button class="fane" data-fane="oensker">Ønsker<span class="n" id="n-oensker">0</span></button>
+  </nav>
+</header>
+
+<div id="vent">Henter gavelisten …</div>
+
+<form id="login" hidden>
+  <h2>Log ind</h2>
+  <p>Samme login som i Vores Hverdag.</p>
+  <div class="felt"><label for="l-mail">E-mail</label><input id="l-mail" type="email" autocomplete="username" required></div>
+  <div class="felt"><label for="l-kode">Kodeord</label><input id="l-kode" type="password" autocomplete="current-password" required></div>
+  <div class="fejltekst" id="l-fejl"></div>
+  <div class="arkknapper"><button class="stor" type="submit">Log ind</button></div>
+</form>
+
+<main id="side" hidden></main>
+
+<button class="fab" id="fab" hidden>
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+  Tilføj gaveidé
+</button>
+
+<!-- Ark: gave (ny eller rediger) -->
+<div class="slor" id="gave-ark" role="dialog" aria-modal="true" aria-labelledby="gave-titel">
+  <div class="ark">
+    <div class="haandtag"></div>
+    <div class="arktop">
+      <h2 id="gave-titel">Ny gaveidé</h2>
+      <button class="ikonknap" data-luk aria-label="Luk"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+
+    <div class="felt">
+      <label for="g-url">Link <span style="font-weight:400">(valgfrit)</span></label>
+      <div class="medknap">
+        <input id="g-url" type="url" inputmode="url" placeholder="https://…" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <button type="button" id="g-indsaet">Indsæt</button>
+      </div>
+      <div class="opslag" id="g-opslag"></div>
+    </div>
+
+    <div class="forhaand" id="g-forhaand" hidden>
+      <img id="g-billede" alt="" referrerpolicy="no-referrer">
+      <button type="button" id="g-fjernbillede">Fjern billedet</button>
+    </div>
+
+    <div class="felt">
+      <label for="g-navn">Hvad er det?</label>
+      <input id="g-navn" type="text" placeholder="Fx LEGO brandbil" autocomplete="off" maxlength="200">
+    </div>
+    <div class="to">
+      <div class="felt">
+        <label for="g-pris">Cirka pris</label>
+        <input id="g-pris" type="text" inputmode="decimal" placeholder="kr." autocomplete="off">
+      </div>
+      <div class="felt">
+        <label for="g-note">Note</label>
+        <input id="g-note" type="text" placeholder="Str., farve …" autocomplete="off" maxlength="300">
+      </div>
+    </div>
+
+    <div class="felt">
+      <div class="lbl">Til hvem?</div>
+      <div class="chips" id="g-til"></div>
+    </div>
+
+    <div class="fejltekst" id="g-fejl"></div>
+    <div class="arkknapper">
+      <button class="stor" id="g-gem">Gem</button>
+    </div>
+    <button class="farlig" id="g-slet" hidden>Slet gaven</button>
+  </div>
+</div>
+
+<!-- Ark: flyt til indkøb / ønsker -->
+<div class="slor" id="vaelg-ark" role="dialog" aria-modal="true" aria-labelledby="vaelg-titel">
+  <div class="ark">
+    <div class="haandtag"></div>
+    <div class="arktop">
+      <h2 id="vaelg-titel">Den køber vi</h2>
+      <button class="ikonknap" data-luk aria-label="Luk"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div class="gnote" id="v-hvad" style="font-size:15px;margin:0"></div>
+
+    <div class="felt">
+      <div class="lbl">Fra hvem?</div>
+      <div class="chips" id="v-fra"></div>
+    </div>
+    <div class="felt">
+      <div class="lbl">Hvem køber?</div>
+      <div class="delt">
+        <button type="button" class="valg vi" data-koeber="vi"><b>Vi køber</b><span>Kommer på vores indkøbsliste</span></button>
+        <button type="button" class="valg de" data-koeber="de"><b>De køber selv</b><span>Et ønske vi giver videre</span></button>
+      </div>
+    </div>
+    <div class="fejltekst" id="v-fejl"></div>
+    <div class="arkknapper">
+      <button class="stor" id="v-gem">Gem</button>
+    </div>
+    <button class="farlig" id="v-tilbage" hidden>Tilbage til idéer</button>
+  </div>
+</div>
+
+<!-- Ark: person -->
+<div class="slor" id="person-ark" role="dialog" aria-modal="true" aria-labelledby="person-titel">
+  <div class="ark">
+    <div class="haandtag"></div>
+    <div class="arktop">
+      <h2 id="person-titel">Ny person</h2>
+      <button class="ikonknap" data-luk aria-label="Luk"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div class="felt">
+      <label for="p-navn">Navn</label>
+      <input id="p-navn" type="text" placeholder="Fx Farmor" autocomplete="off" maxlength="60">
+    </div>
+    <div class="felt">
+      <label class="skift">
+        <input type="checkbox" id="p-standard">
+        <span>Står som giver på forhånd<small>Valgt fra start, når en gave flyttes til indkøb</small></span>
+      </label>
+    </div>
+    <div class="fejltekst" id="p-fejl"></div>
+    <div class="arkknapper">
+      <button class="stor" id="p-gem">Gem</button>
+    </div>
+    <button class="farlig" id="p-slet" hidden>Fjern fra gavelisten</button>
+  </div>
+</div>
+
+<!-- Ark: bekræft -->
+<div class="slor" id="spoerg-ark" role="alertdialog" aria-modal="true" aria-labelledby="spoerg-titel">
+  <div class="ark">
+    <div class="haandtag"></div>
+    <div class="arktop"><h2 id="spoerg-titel"></h2></div>
+    <div class="gnote" id="spoerg-tekst" style="font-size:15px;margin:0"></div>
+    <div class="arkknapper">
+      <button class="stor sek" id="spoerg-nej">Fortryd</button>
+      <button class="stor" id="spoerg-ja">Slet</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<script>
+/* =====================================================================
+   Julegaver — planlægning af julegaveindkøb
+   ---------------------------------------------------------------------
+   Én liste over mennesker. Alle kan både få og give.
+   En gave starter som en IDÉ på en persons liste. Når den vælges, får
+   den to oplysninger: hvem den er FRA, og hvem der KØBER den —
+     "vi" = vi køber selv   -> fanen Vi køber (samlet pr. modtager)
+     "de" = giveren køber   -> fanen Ønsker  (samlet pr. giver)
+
+   Siden ligger i samme mappe som appen og deler derfor dens login:
+   supabase-js gemmer det i localStorage under samme navn.
+
+   Tabeller: julegave_personer, julegave_gaver. Opslag af navn og pris
+   ud fra et link sker i edge-funktionen gave-opslag — en hjemmeside må
+   ikke selv læse andre hjemmesider.
+   ===================================================================== */
+const SUPABASE_URL = "https://kargzxpaaganyfnpyvmb.supabase.co";
+const SUPABASE_KEY = "sb_publishable_Z6Hxu-FsXtCk3FTczyFOBQ_bjhW_Xld";
+const HUSK_PERSON = "julegaver-person";
+const HUSK_FANE   = "julegaver-fane";
+
+let sb = null;
+let personer = [];     // [{id, navn, sortering, standard_giver}]
+let gaver = [];        // [{id, til, navn, url, pris, billede, note, status, fra[], koeber, trin}]
+let fane = "ideer";
+let valgtPerson = null;
+
+const el  = id => document.getElementById(id);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+const person = id => personer.find(p => p.id === id);
+
+/* ---------- små hjælpere ---------- */
+
+/* Kun rigtige weblinks må blive til et href — aldrig javascript: og lignende. */
+function sikkerUrl(u){
+  try {
+    const a = new URL(String(u || "").trim());
+    return (a.protocol === "https:" || a.protocol === "http:") ? a.href : "";
+  } catch(e){ return ""; }
+}
+function butikAf(u){
+  try { return new URL(u).hostname.replace(/^www\./, ""); } catch(e){ return ""; }
+}
+/* Finder det første link i en tekst — Chrome lægger ofte linket i "text"
+   og ikke i "url", når man deler en side. */
+function findLink(tekst){
+  const m = /https?:\/\/[^\s<>"']+/i.exec(String(tekst || ""));
+  return m ? sikkerUrl(m[0].replace(/[),.;!?]+$/, "")) : "";
+}
+/* "299", "299,95", "1.299,00", "1299 kr" -> tal. Tomt felt -> null. Ulæseligt -> NaN. */
+function laesPris(s){
+  let t = String(s == null ? "" : s).replace(/kr\.?|dkk|,-/gi, "").replace(/\s/g, "");
+  if(!t) return null;
+  if(!/^[\d.,]+$/.test(t)) return NaN;
+  const pk = t.lastIndexOf("."), kk = t.lastIndexOf(",");
+  if(pk > -1 && kk > -1) t = pk > kk ? t.replace(/,/g, "") : t.replace(/\./g, "").replace(",", ".");
+  else if(kk > -1) t = t.replace(",", ".");
+  else if(pk > -1 && t.length - pk - 1 === 3) t = t.replace(/\./g, "");
+  const n = parseFloat(t);
+  return isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : NaN;
+}
+function kr(n){
+  if(n == null || n === "" || !isFinite(Number(n))) return "";
+  const v = Number(n);
+  const hel = Math.abs(v - Math.round(v)) < 0.005;
+  return v.toLocaleString("da-DK", { minimumFractionDigits: hel ? 0 : 2, maximumFractionDigits: hel ? 0 : 2 }) + " kr.";
+}
+function sum(liste){ return liste.reduce((a, g) => a + (Number(g.pris) || 0), 0); }
+
+/* "Mor", "Mor og Far", "Mor, Far og Freddy". Ukendte id'er (en slettet
+   person) springes over. */
+function navneliste(ider){
+  const n = (ider || []).map(id => person(id)).filter(Boolean).map(p => p.navn);
+  if(!n.length) return "";
+  if(n.length === 1) return n[0];
+  return n.slice(0, -1).join(", ") + " og " + n[n.length - 1];
+}
+function sorterPersoner(a, b){ return (a.sortering - b.sortering) || a.navn.localeCompare(b.navn, "da"); }
+function giverNoegle(g){
+  return (g.fra || []).filter(id => person(id)).slice()
+    .sort((a, b) => sorterPersoner(person(a), person(b))).join("+");
+}
+
+let toastTid = null;
+function toast(tekst){
+  const t = el("toast");
+  t.textContent = tekst;
+  t.classList.add("vis");
+  clearTimeout(toastTid);
+  toastTid = setTimeout(() => t.classList.remove("vis"), 2200);
+}
+async function kopier(tekst, kvittering){
+  try {
+    await navigator.clipboard.writeText(tekst);
+  } catch(e){
+    /* Ældre browsere og sider uden tilladelse: den gamle vej. */
+    const ta = document.createElement("textarea");
+    ta.value = tekst; ta.setAttribute("readonly", "");
+    ta.style.cssText = "position:fixed;left:-999px;top:0";
+    document.body.appendChild(ta); ta.select();
+    let ok = false;
+    try { ok = document.execCommand("copy"); } catch(e2){}
+    ta.remove();
+    if(!ok){ toast("Kunne ikke kopiere"); return false; }
+  }
+  toast(kvittering || "Kopieret");
+  return true;
+}
+
+/* ---------- ark ---------- */
+function aabn(id){ el(id).classList.add("aaben"); const a = el(id).querySelector(".ark"); if(a) a.scrollTop = 0; }
+function luk(id){ el(id).classList.remove("aaben"); }
+document.querySelectorAll(".slor").forEach(s => {
+  s.addEventListener("click", ev => {
+    if(ev.target === s && s.id !== "spoerg-ark") luk(s.id);
+    if(ev.target.closest("[data-luk]")) luk(s.id);
+  });
+});
+document.addEventListener("keydown", ev => {
+  if(ev.key !== "Escape") return;
+  const aabne = [...document.querySelectorAll(".slor.aaben")];
+  if(aabne.length) luk(aabne[aabne.length - 1].id);
+});
+
+let spoergSvar = null;
+function spoerg(titel, tekst, jaTekst){
+  el("spoerg-titel").textContent = titel;
+  el("spoerg-tekst").textContent = tekst;
+  el("spoerg-ja").textContent = jaTekst || "Slet";
+  aabn("spoerg-ark");
+  return new Promise(r => { spoergSvar = r; });
+}
+el("spoerg-ja").onclick  = () => { luk("spoerg-ark"); if(spoergSvar) spoergSvar(true);  spoergSvar = null; };
+el("spoerg-nej").onclick = () => { luk("spoerg-ark"); if(spoergSvar) spoergSvar(false); spoergSvar = null; };
+
+/* =====================================================================
+   DATA
+   ===================================================================== */
+async function hentAlt(){
+  const [p, g] = await Promise.all([
+    sb.from("julegave_personer").select("*").order("sortering").order("navn"),
+    sb.from("julegave_gaver").select("*").order("oprettet")
+  ]);
+  if(p.error) throw p.error;
+  if(g.error) throw g.error;
+  personer = p.data || [];
+  gaver = g.data || [];
+  if(!person(valgtPerson)) valgtPerson = personer.length ? personer[0].id : null;
+}
+
+/* Genhentning når den anden telefon ændrer noget. Samles, så ti
+   ændringer i træk giver én hentning. */
+let genhentTid = null;
+function genhentSnart(){
+  clearTimeout(genhentTid);
+  genhentTid = setTimeout(async () => {
+    try { await hentAlt(); tegn(); } catch(e){ console.warn("Genhentning fejlede", e); }
+  }, 400);
+}
+
+async function gemGave(id, felter){
+  felter = Object.assign({}, felter, { aendret: new Date().toISOString() });
+  const { data, error } = await sb.from("julegave_gaver").update(felter).eq("id", id).select();
+  if(error) throw error;
+  const i = gaver.findIndex(g => g.id === id);
+  if(i > -1 && data && data[0]) gaver[i] = data[0];
+}
+
+/* =====================================================================
+   TEGNING
+   ===================================================================== */
+function tegn(){
+  const valgte = gaver.filter(g => g.status === "valgt");
+  const vi = valgte.filter(g => g.koeber === "vi");
+  const de = valgte.filter(g => g.koeber === "de");
+  el("n-koeb").textContent = vi.length;
+  el("n-oensker").textContent = de.length;
+
+  const st = el("status");
+  if(vi.length){
+    const koebt = vi.filter(g => g.trin === "koebt").length;
+    st.innerHTML = "<b class='tal'>" + esc(kr(sum(vi))) + "</b>" + koebt + " af " + vi.length + " købt";
+    st.hidden = false;
+  } else st.hidden = true;
+
+  document.querySelectorAll(".fane").forEach(f => f.classList.toggle("valgt", f.dataset.fane === fane));
+  el("fab").hidden = fane !== "ideer" || !personer.length;
+
+  const side = el("side");
+  if(fane === "ideer") side.innerHTML = tegnIdeer();
+  else if(fane === "koeb") side.innerHTML = tegnKoeb(vi);
+  else side.innerHTML = tegnOensker(de);
+
+  /* Et billede der ikke vil hentes (butikken spærrer for lån) byttes
+     til den tomme rude i stedet for et knækket ikon. */
+  side.querySelectorAll("img.gbillede").forEach(img => {
+    img.addEventListener("error", () => {
+      const d = document.createElement("div");
+      d.className = "gbillede uden"; d.textContent = "🎁";
+      img.replaceWith(d);
+    }, { once: true });
+  });
+}
+
+const IKON = {
+  link:  '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>',
+  kopi:  '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>',
+  ret:   '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg>',
+  pil:   '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
+  send:  '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 3L10 14M21 3l-7 18-4-7-7-4 18-7z"/></svg>'
+};
+
+function billedHtml(g){
+  const b = sikkerUrl(g.billede);
+  return b ? '<img class="gbillede" src="' + esc(b) + '" alt="" loading="lazy" referrerpolicy="no-referrer">'
+           : '<div class="gbillede uden">🎁</div>';
+}
+
+/* Hjælpeknapperne der er ens på alle kort: åbn, kopiér link, kopiér navn, ret. */
+function vaerktoej(g){
+  const u = sikkerUrl(g.url);
+  return (u ? '<a class="lille" href="' + esc(u) + '" target="_blank" rel="noopener noreferrer" aria-label="Åbn i butikken">' + IKON.link + 'Åbn</a>'
+            + '<button class="lille" data-g="kopilink" data-id="' + g.id + '" aria-label="Kopiér linket">' + IKON.kopi + 'Link</button>' : '')
+       + '<button class="lille" data-g="kopinavn" data-id="' + g.id + '" aria-label="Kopiér navnet">' + IKON.kopi + 'Navn</button>'
+       + '<button class="lille" data-g="ret" data-id="' + g.id + '" aria-label="Ret gaven">' + IKON.ret + '</button>';
+}
+
+function tekstdel(g, ekstra){
+  const butik = butikAf(g.url);
+  return '<div class="gtekst">'
+       +   '<div class="gnavn">' + esc(g.navn) + '</div>'
+       +   '<div class="gmeta">'
+       +     (g.pris != null ? '<span class="pris tal">' + esc(kr(g.pris)) + '</span>' : '')
+       +     (butik ? '<span>' + esc(butik) + '</span>' : '')
+       +   '</div>'
+       +   (g.note ? '<div class="gnote">' + esc(g.note) + '</div>' : '')
+       +   (ekstra || '')
+       + '</div>';
+}
+
+/* ---------- fanen Idéer ---------- */
+function tegnIdeer(){
+  if(!personer.length){
+    return '<div class="tom"><span class="stor">🎄</span><b>Ingen på gavelisten endnu</b>Tilføj den første person.</div>'
+         + '<div class="arkknapper"><button class="stor" data-p="ny">Tilføj person</button></div>';
+  }
+  let h = '<div class="personer" id="personrad">';
+  personer.forEach(p => {
+    const n = gaver.filter(g => g.til === p.id).length;
+    h += '<button class="pchip' + (p.id === valgtPerson ? ' valgt' : '') + '" data-p="vaelg" data-id="' + p.id + '">'
+       + esc(p.navn) + (n ? '<span class="n">' + n + '</span>' : '') + '</button>';
+  });
+  h += '<button class="pchip ny" data-p="ny">+ Person</button></div>';
+
+  const p = person(valgtPerson);
+  if(!p) return h;
+  const mine = gaver.filter(g => g.til === p.id);
+  const ideer = mine.filter(g => g.status === "ide");
+  const valgte = mine.filter(g => g.status === "valgt");
+
+  h += '<div class="persontop"><h2>Til ' + esc(p.navn) + '</h2>'
+     + (mine.length ? '<span class="sum">' + mine.length + (mine.length === 1 ? ' gave' : ' gaver') + '</span>' : '')
+     + '<button class="ikonknap" data-p="ret" data-id="' + p.id + '" aria-label="Ret ' + esc(p.navn) + '">' + IKON.ret + '</button></div>';
+
+  if(!mine.length){
+    h += '<div class="tom"><span class="stor">🎁</span><b>Ingen idéer til ' + esc(p.navn) + ' endnu</b>'
+       + 'Tryk “Tilføj gaveidé”, eller del en side fra Chrome til Vores Hverdag.</div>';
+    return h;
+  }
+
+  ideer.forEach(g => {
+    h += '<article class="gave" data-gave="' + g.id + '">'
+       +   '<div class="ghoved">' + billedHtml(g) + tekstdel(g) + '</div>'
+       +   '<div class="gknapper">' + vaerktoej(g) + '<span class="luft"></span>'
+       +     '<button class="vaelg" data-g="vaelg" data-id="' + g.id + '">Vælg' + IKON.pil + '</button>'
+       +   '</div>'
+       + '</article>';
+  });
+
+  valgte.forEach(g => {
+    const fra = navneliste(g.fra) || "ukendt";
+    const m = g.koeber === "vi"
+      ? '<span class="maerke vi">Vi køber · fra ' + esc(fra) + '</span>'
+      : '<span class="maerke de">Ønske hos ' + esc(fra) + '</span>';
+    h += '<article class="gave" data-gave="' + g.id + '">'
+       +   '<div class="ghoved">' + billedHtml(g) + tekstdel(g, m) + '</div>'
+       +   '<div class="gknapper">' + vaerktoej(g) + '<span class="luft"></span>'
+       +     '<button class="vaelg sek" data-g="vaelg" data-id="' + g.id + '">Skift</button>'
+       +   '</div>'
+       + '</article>';
+  });
+  return h;
+}
+
+/* ---------- fanen Vi køber ---------- */
+const TRIN_VI = ["mangler", "bestilt", "koebt"];
+const TRIN_NAVN = { mangler: "Mangler", bestilt: "Bestilt", koebt: "Købt", sagt: "Sagt" };
+
+function trinKnap(g){
+  const t = g.koeber === "de" ? (g.trin === "sagt" ? "sagt" : "mangler") : (TRIN_VI.indexOf(g.trin) > -1 ? g.trin : "mangler");
+  const tekst = g.koeber === "de" && t === "mangler" ? "Ikke sagt" : TRIN_NAVN[t];
+  return '<button class="trin ' + t + '" data-g="trin" data-id="' + g.id + '" aria-label="Status: ' + tekst + '. Tryk for at skifte"><i></i>' + tekst + '</button>';
+}
+
+function tegnKoeb(vi){
+  if(!vi.length){
+    return '<div class="tom"><span class="stor">🛍️</span><b>Indkøbslisten er tom</b>'
+         + 'Find en idé under Idéer og tryk “Vælg”. Vælger du “Vi køber”, lander den her.</div>';
+  }
+  const koebt = vi.filter(g => g.trin === "koebt"), bestilt = vi.filter(g => g.trin === "bestilt");
+  const rest = vi.filter(g => g.trin !== "koebt" && g.trin !== "bestilt");
+  let h = '<div class="overblik"><div class="tal-rad">'
+        +   '<div><b class="tal">' + esc(kr(sum(vi))) + '</b><span>i alt</span></div>'
+        +   '<div><b class="tal">' + esc(kr(sum(rest))) + '</b><span>mangler at blive købt</span></div>'
+        + '</div>'
+        + '<div class="bjaelke" aria-hidden="true">'
+        +   '<i class="k" style="width:' + (100 * koebt.length / vi.length) + '%"></i>'
+        +   '<i class="b" style="width:' + (100 * bestilt.length / vi.length) + '%"></i>'
+        + '</div></div>';
+
+  personer.forEach(p => {
+    const mine = vi.filter(g => g.til === p.id);
+    if(!mine.length) return;
+    /* Det der mangler står øverst, det købte synker til bunds. */
+    mine.sort((a, b) => TRIN_VI.indexOf(a.trin) - TRIN_VI.indexOf(b.trin));
+    h += '<section class="gruppe"><div class="gruppetop"><h2>Til ' + esc(p.navn) + '</h2>'
+       + '<span class="sum tal">' + esc(kr(sum(mine))) + '</span></div>';
+    mine.forEach(g => {
+      const fra = navneliste(g.fra);
+      h += '<article class="gave' + (g.trin === "koebt" ? ' faerdig' : '') + '" data-gave="' + g.id + '">'
+         +   '<div class="ghoved">' + billedHtml(g)
+         +     tekstdel(g, fra ? '<span class="maerke vi">fra ' + esc(fra) + '</span>' : '') + '</div>'
+         +   '<div class="gknapper">' + vaerktoej(g) + '<span class="luft"></span>' + trinKnap(g) + '</div>'
+         + '</article>';
+    });
+    h += '</section>';
+  });
+  return h;
+}
+
+/* ---------- fanen Ønsker ---------- */
+function oenskeGrupper(de){
+  const grupper = new Map();
+  de.forEach(g => {
+    const n = giverNoegle(g);
+    if(!grupper.has(n)) grupper.set(n, []);
+    grupper.get(n).push(g);
+  });
+  return [...grupper.entries()].sort((a, b) => {
+    const pa = person(a[0].split("+")[0]), pb = person(b[0].split("+")[0]);
+    if(!pa || !pb) return pa ? -1 : pb ? 1 : 0;
+    return sorterPersoner(pa, pb);
+  });
+}
+
+/* Teksten der kan sendes til giveren. Samlet pr. modtager. */
+function oensketekst(noegle){
+  const de = gaver.filter(g => g.status === "valgt" && g.koeber === "de" && giverNoegle(g) === noegle);
+  let t = "Juleønsker 🎄\n";
+  personer.forEach(p => {
+    const mine = de.filter(g => g.til === p.id);
+    if(!mine.length) return;
+    t += "\nTil " + p.navn + ":\n";
+    mine.forEach(g => {
+      t += "• " + g.navn + (g.pris != null ? " (ca. " + kr(g.pris) + ")" : "") + "\n";
+      if(g.note) t += "  " + g.note + "\n";
+      const u = sikkerUrl(g.url);
+      if(u) t += "  " + u + "\n";
+    });
+  });
+  return t.trim();
+}
+
+function tegnOensker(de){
+  if(!de.length){
+    return '<div class="tom"><span class="stor">💌</span><b>Ingen ønsker givet videre endnu</b>'
+         + 'Find en idé under Idéer og tryk “Vælg”. Vælger du “De køber selv”, lander den her, samlet pr. giver.</div>';
+  }
+  let h = "";
+  oenskeGrupper(de).forEach(([noegle, liste]) => {
+    const ider = noegle ? noegle.split("+") : [];
+    const navn = navneliste(ider) || "Ingen giver valgt";
+    h += '<section class="gruppe"><div class="gruppetop"><h2>' + esc(navn) + '</h2>'
+       + '<span class="sum tal">' + liste.length + (liste.length === 1 ? ' ønske' : ' ønsker')
+       + (sum(liste) ? ' · ' + esc(kr(sum(liste))) : '') + '</span></div>'
+       + '<div class="gruppeknapper">'
+       +   '<button class="vaelg sek" data-o="kopi" data-n="' + esc(noegle) + '">' + IKON.kopi + 'Kopiér ønskelisten</button>'
+       +   (navigator.share ? '<button class="vaelg" data-o="send" data-n="' + esc(noegle) + '">' + IKON.send + 'Send</button>' : '')
+       + '</div>';
+    personer.forEach(p => {
+      liste.filter(g => g.til === p.id).forEach(g => {
+        h += '<article class="gave' + (g.trin === "sagt" ? ' faerdig' : '') + '" data-gave="' + g.id + '">'
+           +   '<div class="ghoved">' + billedHtml(g)
+           +     tekstdel(g, '<span class="maerke de">til ' + esc(p.navn) + '</span>') + '</div>'
+           +   '<div class="gknapper">' + vaerktoej(g) + '<span class="luft"></span>' + trinKnap(g) + '</div>'
+           + '</article>';
+      });
+    });
+    h += '</section>';
+  });
+  return h;
+}
+
+/* =====================================================================
+   TRYK I LISTERNE (én lytter på hele siden)
+   ===================================================================== */
+el("side").addEventListener("click", async ev => {
+  const k = ev.target.closest("[data-g],[data-p],[data-o]");
+  if(!k) return;
+
+  if(k.dataset.p === "vaelg"){
+    valgtPerson = k.dataset.id;
+    try { localStorage.setItem(HUSK_PERSON, valgtPerson); } catch(e){}
+    const rul = el("personrad") ? el("personrad").scrollLeft : 0;
+    tegn();
+    if(el("personrad")) el("personrad").scrollLeft = rul;
+    return;
+  }
+  if(k.dataset.p === "ny")  return aabnPerson(null);
+  if(k.dataset.p === "ret") return aabnPerson(person(k.dataset.id));
+
+  if(k.dataset.o){
+    const tekst = oensketekst(k.dataset.n);
+    if(k.dataset.o === "kopi") return kopier(tekst, "Ønskelisten er kopieret");
+    try { await navigator.share({ text: tekst }); } catch(e){ /* fortrudt */ }
+    return;
+  }
+
+  const g = gaver.find(x => x.id === k.dataset.id);
+  if(!g) return;
+  if(k.dataset.g === "kopilink") return kopier(sikkerUrl(g.url), "Linket er kopieret");
+  if(k.dataset.g === "kopinavn") return kopier(g.navn, "Navnet er kopieret");
+  if(k.dataset.g === "ret")      return aabnGave(g);
+  if(k.dataset.g === "vaelg")    return aabnVaelg(g);
+  if(k.dataset.g === "trin")     return skiftTrin(g);
+});
+
+async function skiftTrin(g){
+  let nyt;
+  if(g.koeber === "de") nyt = g.trin === "sagt" ? "mangler" : "sagt";
+  else nyt = TRIN_VI[(Math.max(0, TRIN_VI.indexOf(g.trin)) + 1) % TRIN_VI.length];
+  const foer = g.trin;
+  g.trin = nyt; tegn();                       // vis det med det samme
+  try { await gemGave(g.id, { trin: nyt }); }
+  catch(e){ g.trin = foer; tegn(); toast("Kunne ikke gemme: " + (e.message || e)); }
+}
+
+document.querySelectorAll(".fane").forEach(f => f.addEventListener("click", () => {
+  fane = f.dataset.fane;
+  try { localStorage.setItem(HUSK_FANE, fane); } catch(e){}
+  tegn();
+  window.scrollTo(0, 0);
+}));
+
+/* =====================================================================
+   ARK: GAVE (ny / ret)
+   ===================================================================== */
+let gaveRet = null;        // gaven der rettes, eller null for ny
+let gaveTil = null;
+let gaveBillede = "";
+let opslagNr = 0;          // så et langsomt svar ikke overskriver et nyere
+let sidstSlaaetOp = "";
+/* Felter brugeren selv har skrevet i, må opslaget ikke røre. */
+let roert = { navn: false, pris: false };
+
+function tegnTilChips(){
+  el("g-til").innerHTML = personer.map(p =>
+    '<button type="button" class="chip' + (p.id === gaveTil ? ' valgt' : '') + '" data-id="' + p.id + '">' + esc(p.navn) + '</button>'
+  ).join("");
+}
+el("g-til").addEventListener("click", ev => {
+  const c = ev.target.closest(".chip"); if(!c) return;
+  gaveTil = c.dataset.id; tegnTilChips();
+});
+
+function visBillede(){
+  const b = sikkerUrl(gaveBillede);
+  el("g-forhaand").hidden = !b;
+  if(b) el("g-billede").src = b;
+}
+el("g-billede").addEventListener("error", () => { gaveBillede = ""; el("g-forhaand").hidden = true; });
+el("g-fjernbillede").onclick = () => { gaveBillede = ""; visBillede(); };
+
+function opslagTekst(klasse, html){
+  const o = el("g-opslag");
+  o.className = "opslag" + (klasse ? " " + klasse : "");
+  o.innerHTML = html || "";
+}
+
+function aabnGave(g, forud){
+  gaveRet = g || null;
+  forud = forud || {};
+  el("gave-titel").textContent = g ? "Ret gaven" : "Ny gaveidé";
+  el("g-url").value  = g ? (g.url || "") : (forud.url || "");
+  el("g-navn").value = g ? g.navn : (forud.navn || "");
+  el("g-pris").value = g && g.pris != null ? String(g.pris).replace(".", ",") : "";
+  el("g-note").value = g ? (g.note || "") : "";
+  gaveBillede = g ? (g.billede || "") : "";
+  gaveTil = g ? g.til : (person(valgtPerson) ? valgtPerson : (personer[0] && personer[0].id));
+  roert = { navn: !!g, pris: !!g };
+  sidstSlaaetOp = g ? sikkerUrl(g.url) : "";
+  el("g-fejl").textContent = "";
+  el("g-slet").hidden = !g;
+  el("g-gem").disabled = false;
+  opslagTekst("", "");
+  tegnTilChips();
+  visBillede();
+  aabn("gave-ark");
+  if(!g && forud.url) slaaOp();
+}
+
+el("g-navn").addEventListener("input", () => { roert.navn = true; });
+el("g-pris").addEventListener("input", () => { roert.pris = true; });
+
+/* Slår linket op og udfylder det den finder. Rører aldrig et felt
+   brugeren selv har skrevet i. */
+async function slaaOp(){
+  const u = sikkerUrl(el("g-url").value);
+  if(!u || u === sidstSlaaetOp) return;
+  sidstSlaaetOp = u;
+  const nr = ++opslagNr;
+  opslagTekst("", '<span class="snurre"></span>Finder navn og pris …');
+  let svar = null;
+  try {
+    const r = await sb.functions.invoke("gave-opslag", { body: { url: u } });
+    if(r.error){
+      /* Funktionen forklarer selv et afslag ("ikke logget ind", "ugyldigt
+         link") — den forklaring er bedre end bare "svarede ikke". */
+      let grund = "";
+      try { const k = await r.error.context.json(); grund = k && k.grund; } catch(e2){}
+      svar = { ok: false, grund: grund || "opslaget svarede ikke" };
+    } else svar = r.data;
+  } catch(e){ svar = { ok: false, grund: "opslaget svarede ikke" }; }
+  if(nr !== opslagNr) return;                       // et nyere opslag er i gang
+
+  if(!svar || !svar.ok){
+    opslagTekst("fejl", "Kunne ikke læse siden (" + esc((svar && svar.grund) || "ukendt fejl") + ") — skriv selv navn og pris.");
+    return;
+  }
+  const fundet = [];
+  /* En pris i euro eller svenske kroner må ikke lande i feltet som om
+     den var i danske kroner. Så hellere sige det og lade feltet stå. */
+  const fremmed = svar.pris != null && svar.valuta && svar.valuta !== "DKK";
+  if(svar.navn && (!roert.navn || !el("g-navn").value.trim())){ el("g-navn").value = svar.navn; fundet.push("navn"); }
+  if(svar.pris != null && !fremmed && (!roert.pris || !el("g-pris").value.trim())){
+    el("g-pris").value = String(svar.pris).replace(".", ","); fundet.push("pris");
+  }
+  if(svar.billede && !gaveBillede){ gaveBillede = svar.billede; visBillede(); fundet.push("billede"); }
+  let tekst = fundet.length ? "Fandt " + fundet.join(", ") + "." : "Fandt ikke noget nyt på siden.";
+  if(fremmed) tekst += " Prisen stod i " + esc(svar.valuta) + " (" + esc(String(svar.pris).replace(".", ",")) + ") — skriv selv cirka pris i kroner.";
+  else if(svar.pris == null) tekst += " Ingen pris — skriv den selv.";
+  else if(fundet.length) tekst += " Ret gerne.";
+  opslagTekst(fundet.length && !fremmed ? "fundet" : "fejl", tekst);
+}
+el("g-url").addEventListener("change", slaaOp);
+el("g-url").addEventListener("paste", () => setTimeout(slaaOp, 0));
+el("g-indsaet").onclick = async () => {
+  try {
+    const t = await navigator.clipboard.readText();
+    const u = findLink(t) || sikkerUrl(t);
+    if(!u){ toast("Der ligger ikke et link på udklipsholderen"); return; }
+    el("g-url").value = u;
+    slaaOp();
+  } catch(e){ toast("Kunne ikke læse udklipsholderen — hold fingeren på feltet og vælg Indsæt"); }
+};
+
+el("g-gem").onclick = async () => {
+  const navn = el("g-navn").value.trim();
+  const pris = laesPris(el("g-pris").value);
+  const raaUrl = el("g-url").value.trim();
+  const url = raaUrl ? sikkerUrl(raaUrl) || sikkerUrl("https://" + raaUrl) : "";
+  const fejl = el("g-fejl");
+  fejl.textContent = "";
+  if(!navn){ fejl.textContent = "Skriv hvad gaven er."; el("g-navn").focus(); return; }
+  if(Number.isNaN(pris)){ fejl.textContent = "Prisen skal være et tal, fx 299 eller 299,95."; el("g-pris").focus(); return; }
+  if(raaUrl && !url){ fejl.textContent = "Linket ser ikke rigtigt ud."; el("g-url").focus(); return; }
+  if(!person(gaveTil)){ fejl.textContent = "Vælg hvem gaven er til."; return; }
+
+  const raekke = { til: gaveTil, navn, url, pris, billede: sikkerUrl(gaveBillede), note: el("g-note").value.trim() };
+  el("g-gem").disabled = true;
+  try {
+    if(gaveRet){
+      /* Flyttes gaven til en anden person, må modtageren ikke stå som giver. */
+      if(gaveRet.til !== gaveTil) raekke.fra = (gaveRet.fra || []).filter(id => id !== gaveTil);
+      await gemGave(gaveRet.id, raekke);
+    } else {
+      const { data, error } = await sb.from("julegave_gaver").insert(raekke).select();
+      if(error) throw error;
+      if(data && data[0] && !gaver.some(g => g.id === data[0].id)) gaver.push(data[0]);
+    }
+    valgtPerson = gaveTil;
+    try { localStorage.setItem(HUSK_PERSON, valgtPerson); } catch(e){}
+    luk("gave-ark");
+    tegn();
+    toast(gaveRet ? "Gemt" : "Lagt på " + person(gaveTil).navn + "s liste");
+  } catch(e){
+    fejl.textContent = "Kunne ikke gemme: " + (e.message || e);
+  } finally { el("g-gem").disabled = false; }
+};
+
+el("g-slet").onclick = async () => {
+  if(!gaveRet) return;
+  const g = gaveRet;
+  if(!(await spoerg("Slet gaven?", "“" + g.navn + "” fjernes helt fra gavelisten."))) return;
+  const { error } = await sb.from("julegave_gaver").delete().eq("id", g.id);
+  if(error){ toast("Kunne ikke slette: " + error.message); return; }
+  gaver = gaver.filter(x => x.id !== g.id);
+  luk("gave-ark"); tegn(); toast("Slettet");
+};
+
+/* =====================================================================
+   ARK: VÆLG (fra hvem, hvem køber)
+   ===================================================================== */
+let vaelgGave = null;
+let vaelgFra = new Set();
+let vaelgKoeber = "vi";
+
+function tegnVaelg(){
+  /* Modtageren selv kan ikke stå som giver af sin egen gave. */
+  el("v-fra").innerHTML = personer.filter(p => p.id !== vaelgGave.til).map(p =>
+    '<button type="button" class="chip' + (vaelgFra.has(p.id) ? ' valgt' : '') + '" data-id="' + p.id + '">' + esc(p.navn) + '</button>'
+  ).join("");
+  document.querySelectorAll("#vaelg-ark .valg").forEach(v => v.classList.toggle("valgt", v.dataset.koeber === vaelgKoeber));
+  el("vaelg-titel").textContent = vaelgKoeber === "vi" ? "Den køber vi" : "Et ønske til andre";
+}
+function aabnVaelg(g){
+  vaelgGave = g;
+  const til = person(g.til);
+  el("v-hvad").textContent = g.navn + (til ? " — til " + til.navn : "");
+  if(g.status === "valgt"){
+    vaelgFra = new Set((g.fra || []).filter(id => person(id) && id !== g.til));
+    vaelgKoeber = g.koeber === "de" ? "de" : "vi";
+  } else {
+    vaelgFra = new Set(personer.filter(p => p.standard_giver && p.id !== g.til).map(p => p.id));
+    vaelgKoeber = "vi";
+  }
+  el("v-fejl").textContent = "";
+  el("v-tilbage").hidden = g.status !== "valgt";
+  tegnVaelg();
+  aabn("vaelg-ark");
+}
+el("v-fra").addEventListener("click", ev => {
+  const c = ev.target.closest(".chip"); if(!c) return;
+  if(vaelgFra.has(c.dataset.id)) vaelgFra.delete(c.dataset.id); else vaelgFra.add(c.dataset.id);
+  tegnVaelg();
+});
+document.querySelectorAll("#vaelg-ark .valg").forEach(v => v.addEventListener("click", () => { vaelgKoeber = v.dataset.koeber; tegnVaelg(); }));
+
+el("v-gem").onclick = async () => {
+  if(!vaelgFra.size){ el("v-fejl").textContent = "Vælg mindst én gaven er fra."; return; }
+  const g = vaelgGave;
+  /* Skifter gaven mellem "vi" og "de", giver det gamle trin ikke mening
+     længere ("købt" er ikke det samme som "sagt videre"). */
+  const sammeSlags = g.status === "valgt" && g.koeber === vaelgKoeber;
+  const felter = {
+    status: "valgt", koeber: vaelgKoeber,
+    fra: personer.filter(p => vaelgFra.has(p.id) && p.id !== g.til).map(p => p.id),
+    trin: sammeSlags ? g.trin : "mangler"
+  };
+  el("v-gem").disabled = true;
+  try {
+    await gemGave(g.id, felter);
+    luk("vaelg-ark"); tegn();
+    toast(vaelgKoeber === "vi" ? "Lagt på indkøbslisten" : "Lagt som ønske hos " + navneliste(felter.fra));
+  } catch(e){ el("v-fejl").textContent = "Kunne ikke gemme: " + (e.message || e); }
+  finally { el("v-gem").disabled = false; }
+};
+el("v-tilbage").onclick = async () => {
+  try {
+    await gemGave(vaelgGave.id, { status: "ide", fra: [], koeber: "vi", trin: "mangler" });
+    luk("vaelg-ark"); tegn(); toast("Tilbage blandt idéerne");
+  } catch(e){ el("v-fejl").textContent = "Kunne ikke gemme: " + (e.message || e); }
+};
+
+/* =====================================================================
+   ARK: PERSON
+   ===================================================================== */
+let personRet = null;
+function aabnPerson(p){
+  personRet = p || null;
+  el("person-titel").textContent = p ? "Ret " + p.navn : "Ny person";
+  el("p-navn").value = p ? p.navn : "";
+  el("p-standard").checked = p ? !!p.standard_giver : false;
+  el("p-fejl").textContent = "";
+  el("p-slet").hidden = !p;
+  aabn("person-ark");
+  if(!p) setTimeout(() => el("p-navn").focus(), 80);
+}
+el("p-gem").onclick = async () => {
+  const navn = el("p-navn").value.trim();
+  const fejl = el("p-fejl"); fejl.textContent = "";
+  if(!navn){ fejl.textContent = "Skriv et navn."; return; }
+  if(personer.some(p => p.navn.toLowerCase() === navn.toLowerCase() && (!personRet || p.id !== personRet.id))){
+    fejl.textContent = navn + " står der allerede."; return;
+  }
+  el("p-gem").disabled = true;
+  try {
+    if(personRet){
+      const { data, error } = await sb.from("julegave_personer")
+        .update({ navn, standard_giver: el("p-standard").checked }).eq("id", personRet.id).select();
+      if(error) throw error;
+      const i = personer.findIndex(p => p.id === personRet.id);
+      if(i > -1 && data && data[0]) personer[i] = data[0];
+    } else {
+      const naeste = personer.reduce((m, p) => Math.max(m, p.sortering || 0), 0) + 1;
+      const { data, error } = await sb.from("julegave_personer")
+        .insert({ navn, sortering: naeste, standard_giver: el("p-standard").checked }).select();
+      if(error) throw error;
+      if(data && data[0]){ if(!person(data[0].id)) personer.push(data[0]); valgtPerson = data[0].id; }
+    }
+    luk("person-ark"); tegn();
+    const rad = el("personrad"), valgt = rad && rad.querySelector(".pchip.valgt");
+    if(valgt) valgt.scrollIntoView({ inline: "center", block: "nearest" });
+  } catch(e){ fejl.textContent = "Kunne ikke gemme: " + (e.message || e); }
+  finally { el("p-gem").disabled = false; }
+};
+el("p-slet").onclick = async () => {
+  const p = personRet; if(!p) return;
+  const egne = gaver.filter(g => g.til === p.id).length;
+  const giver = gaver.filter(g => (g.fra || []).indexOf(p.id) > -1).length;
+  let tekst = p.navn + " fjernes fra gavelisten.";
+  if(egne)  tekst += " " + egne + (egne === 1 ? " gave" : " gaver") + " til " + p.navn + " slettes også.";
+  if(giver) tekst += " " + p.navn + " står som giver på " + giver + (giver === 1 ? " gave" : " gaver") + " og fjernes derfra.";
+  if(!(await spoerg("Fjern " + p.navn + "?", tekst, "Fjern"))) return;
+  try {
+    /* Først ud af alle "fra"-lister, så ingen gave peger på en der ikke findes. */
+    for(const g of gaver.filter(x => x.til !== p.id && (x.fra || []).indexOf(p.id) > -1)){
+      await gemGave(g.id, { fra: g.fra.filter(id => id !== p.id) });
+    }
+    const { error } = await sb.from("julegave_personer").delete().eq("id", p.id);
+    if(error) throw error;
+    personer = personer.filter(x => x.id !== p.id);
+    gaver = gaver.filter(g => g.til !== p.id);
+    if(valgtPerson === p.id) valgtPerson = personer.length ? personer[0].id : null;
+    luk("person-ark"); tegn(); toast(p.navn + " er fjernet");
+  } catch(e){ el("p-fejl").textContent = "Kunne ikke fjerne: " + (e.message || e); }
+};
+
+el("fab").onclick = () => aabnGave(null);
+
+/* =====================================================================
+   DELT FRA CHROME
+   ---------------------------------------------------------------------
+   Manifestet melder appen til som modtager af "Del". Chrome åbner så
+   denne side med ?titel=…&tekst=…&url=… — og linket ligger som regel i
+   "tekst", ikke i "url". Arket åbnes udfyldt, og adressen ryddes, så en
+   genindlæsning ikke åbner det igen.
+   ===================================================================== */
+function deltFraAndenApp(){
+  let q;
+  try { q = new URLSearchParams(location.search); } catch(e){ return null; }
+  const titel = (q.get("titel") || "").trim(), tekst = (q.get("tekst") || "").trim(), url = (q.get("url") || "").trim();
+  if(!titel && !tekst && !url) return null;
+  const link = sikkerUrl(url) || findLink(tekst) || findLink(titel);
+  /* Er teksten andet end selve linket, er den et bedre navn end ingenting. */
+  let navn = titel;
+  if(!navn && tekst && tekst !== link) navn = tekst.replace(link, "").trim();
+  try { history.replaceState(null, "", location.pathname); } catch(e){}
+  return { url: link, navn: navn.slice(0, 200) };
+}
+
+/* =====================================================================
+   START
+   ===================================================================== */
+async function blivKlar(){
+  el("login").hidden = true;
+  try {
+    try { valgtPerson = localStorage.getItem(HUSK_PERSON); } catch(e){}
+    try { const f = localStorage.getItem(HUSK_FANE); if(f === "ideer" || f === "koeb" || f === "oensker") fane = f; } catch(e){}
+    await hentAlt();
+  } catch(e){
+    el("vent").textContent = "Kunne ikke hente gavelisten: " + (e.message || e);
+    return;
+  }
+  el("vent").hidden = true;
+  el("faner").hidden = false;
+  el("side").hidden = false;
+
+  const delt = deltFraAndenApp();
+  if(delt){ fane = "ideer"; }
+  tegn();
+  if(delt && personer.length){
+    aabnGave(null, delt);
+    roert.navn = false;      // navnet kom fra delingen — opslaget må gerne gøre det bedre
+  }
+
+  sb.channel("julegaver")
+    .on("postgres_changes", { event: "*", schema: "public", table: "julegave_gaver" }, genhentSnart)
+    .on("postgres_changes", { event: "*", schema: "public", table: "julegave_personer" }, genhentSnart)
+    .subscribe();
+  /* Kommer man tilbage til siden efter at have været i butikken, kan
+     den anden telefon have ændret noget imens. */
+  document.addEventListener("visibilitychange", () => { if(!document.hidden) genhentSnart(); });
+}
+
+async function start(){
+  el("aar").textContent = String(new Date().getFullYear());
+  if(!window.supabase){ el("vent").textContent = "Kunne ikke hente databasens værktøj. Tjek nettet og genindlæs."; return; }
+  sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+  const { data } = await sb.auth.getSession();
+  if(data && data.session) return blivKlar();
+
+  el("vent").hidden = true;
+  el("login").hidden = false;
+  el("login").addEventListener("submit", async ev => {
+    ev.preventDefault();
+    el("l-fejl").textContent = "";
+    const { error } = await sb.auth.signInWithPassword({ email: el("l-mail").value.trim(), password: el("l-kode").value });
+    if(error){ el("l-fejl").textContent = "Login mislykkedes: " + error.message; return; }
+    el("vent").hidden = false;
+    blivKlar();
+  });
+}
+start();
+</script>
+</body>
+</html>
