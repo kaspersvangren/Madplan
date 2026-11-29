@@ -504,6 +504,53 @@ function sikkerUrl(u){
 function butikAf(u){
   try { return new URL(u).hostname.replace(/^www\./, ""); } catch(e){ return ""; }
 }
+
+/* Klipper reklame-halen af et link (v3.16.0): utm_…, gclid, fbclid og
+   den slags, som annoncer og sociale medier hænger på for at kunne spore
+   klikket. Halen gør ikke bare linket langt — den kan ændre hvad butikken
+   viser. Målt 29/11 2026: Westwing sendte en side UDEN varedata, når
+   halen var på, og føtex viste en helt ANDEN vare.
+   Resten af adressen røres ikke, heller ikke de parametre der bliver
+   tilbage (fx Westwings "simple=", som vælger varianten). */
+const SPOR_PARAM = /^(utm_[a-z0-9_]*|gclid|gclsrc|gbraid|wbraid|gad_[a-z0-9_]*|dclid|fbclid|msclkid|srsltid|_gl|_ga|mc_cid|mc_eid|igshid|igsh|ttclid|twclid|yclid|campaign_id|ad_id|adset_id|ss_gc|ref_src)$/i;
+const SPOR_ANKER = /^(aw_source|utm_|gclid|fbclid|_gl)/i;
+function rensLink(u){
+  let a;
+  try { a = new URL(String(u || "").trim()); } catch(e){ return u; }
+  let ud = a.origin + a.pathname;
+  if(a.search.length > 1){
+    const behold = a.search.slice(1).split("&").filter(del => {
+      let noegle = del.split("=")[0];
+      try { noegle = decodeURIComponent(noegle); } catch(e){}
+      return del && !SPOR_PARAM.test(noegle);
+    });
+    if(behold.length) ud += "?" + behold.join("&");
+  }
+  if(a.hash.length > 1 && !SPOR_ANKER.test(a.hash.slice(1))) ud += a.hash;
+  return ud;
+}
+
+/* Fjerner butikkens navn fra en sidetitel: "Vase Zaida ❘ Westwing" ->
+   "Vase Zaida". Bruges på titlen fra en deling, som er det eneste navn
+   vi har, når butikken ikke vil lade sig slå op. Samme regler som i
+   edge-funktionen gave-opslag. */
+function rensTitel(titel, vaert){
+  let t = String(titel || "").replace(/\s+/g, " ").trim();
+  const dele = t.split(/\s+[|❘｜–—\-•·:]\s+/);
+  if(dele.length > 1){
+    const y = String(vaert || "").toLowerCase().replace(/^www\./, "").replace(/\.[a-z.]+$/, "").replace(/[^a-z0-9æøå]/g, "");
+    const erButik = d => {
+      const x = d.toLowerCase().replace(/[^a-z0-9æøå]/g, "");
+      return !!y && (x === y || (x.indexOf(y) > -1 && x.length <= y.length + 14));
+    };
+    const erKoebHer = d => /^køb\s(?:.*\s)?(?:på|hos)\s/i.test(d);
+    const sidst = dele[dele.length - 1];
+    if(erButik(sidst) || erKoebHer(sidst)) dele.pop();
+    else if(erButik(dele[0])) dele.shift();
+    t = dele.join(" – ");
+  }
+  return t.trim();
+}
 /* Finder det første link i en tekst — Chrome lægger ofte linket i "text"
    og ikke i "url", når man deler en side. */
 function findLink(tekst){
@@ -978,8 +1025,12 @@ el("g-pris").addEventListener("input", () => { roert.pris = true; });
 /* Slår linket op og udfylder det den finder. Rører aldrig et felt
    brugeren selv har skrevet i. */
 async function slaaOp(){
-  const u = sikkerUrl(el("g-url").value);
-  if(!u || u === sidstSlaaetOp) return;
+  let u = sikkerUrl(el("g-url").value);
+  if(!u) return;
+  /* Halen klippes af i selve feltet, så man kan se hvad der gemmes. */
+  const ren = rensLink(u);
+  if(ren !== u){ u = ren; el("g-url").value = ren; }
+  if(u === sidstSlaaetOp) return;
   sidstSlaaetOp = u;
   const nr = ++opslagNr;
   opslagTekst("", '<span class="snurre"></span>Finder navn og pris …');
@@ -1031,7 +1082,7 @@ el("g-gem").onclick = async () => {
   const navn = el("g-navn").value.trim();
   const pris = laesPris(el("g-pris").value);
   const raaUrl = el("g-url").value.trim();
-  const url = raaUrl ? sikkerUrl(raaUrl) || sikkerUrl("https://" + raaUrl) : "";
+  const url = raaUrl ? rensLink(sikkerUrl(raaUrl) || sikkerUrl("https://" + raaUrl)) : "";
   const fejl = el("g-fejl");
   fejl.textContent = "";
   if(!navn){ fejl.textContent = "Skriv hvad gaven er."; el("g-navn").focus(); return; }
@@ -1219,7 +1270,7 @@ function deltFraAndenApp(){
   let navn = titel;
   if(!navn && tekst && tekst !== link) navn = tekst.replace(link, "").trim();
   try { history.replaceState(null, "", location.pathname); } catch(e){}
-  return { url: link, navn: navn.slice(0, 200) };
+  return { url: link || "", navn: rensTitel(navn, butikAf(link)).slice(0, 200) };
 }
 
 /* =====================================================================
