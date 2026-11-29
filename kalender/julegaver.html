@@ -245,9 +245,19 @@ main{padding:14px;max-width:640px;margin:0 auto}
 .opslag.fejl{color:var(--guld)}
 .snurre{width:14px;height:14px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--jul);animation:snur .7s linear infinite;flex:none}
 @keyframes snur{to{transform:rotate(360deg)}}
-.forhaand{display:flex;gap:12px;align-items:center;margin-top:12px}
-.forhaand img{width:72px;height:72px;border-radius:12px;object-fit:cover;border:1px solid var(--line);background:var(--chip)}
-.forhaand button{font-size:13px;color:var(--muted);text-decoration:underline;min-height:var(--tap)}
+.forhaand{display:flex;gap:12px;align-items:center}
+.forhaand img{width:72px;height:72px;flex:none;border-radius:12px;object-fit:cover;border:1px solid var(--line);background:var(--chip)}
+.forhaand .gbillede{width:72px;height:72px;border-radius:12px}
+.filknap{
+  min-height:48px;padding:0 16px;border-radius:12px;border:1.5px solid var(--line);background:var(--surface);
+  font-weight:600;font-size:14px;display:inline-flex;align-items:center;gap:8px;cursor:pointer;
+}
+.filknap:active{background:var(--chip)}
+/* Selve filfeltet er usynligt — etiketten ovenfor er knappen. Det er
+   ikke display:none, så det stadig kan nås med tastaturet. */
+.skjultfil{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none}
+.skjultfil:focus-visible + .filknap{outline:2px solid var(--ink);outline-offset:2px}
+#g-fjernbillede{font-size:13px;color:var(--muted);text-decoration:underline;min-height:var(--tap);padding:0 6px}
 .to{display:flex;gap:10px}
 .to > *{flex:1;min-width:0}
 
@@ -356,9 +366,15 @@ main{padding:14px;max-width:640px;margin:0 auto}
       <div class="opslag" id="g-opslag"></div>
     </div>
 
-    <div class="forhaand" id="g-forhaand" hidden>
-      <img id="g-billede" alt="" referrerpolicy="no-referrer">
-      <button type="button" id="g-fjernbillede">Fjern billedet</button>
+    <div class="felt">
+      <div class="lbl">Billede <span style="font-weight:400">(valgfrit)</span></div>
+      <div class="forhaand" id="g-forhaand">
+        <img id="g-billede" alt="" referrerpolicy="no-referrer" hidden>
+        <div class="gbillede uden" id="g-udenbillede">🎁</div>
+        <input class="skjultfil" type="file" id="g-fil" accept="image/*">
+        <label class="filknap" for="g-fil" id="g-filknap">Vælg billede</label>
+        <button type="button" id="g-fjernbillede" hidden>Fjern</button>
+      </div>
     </div>
 
     <div class="felt">
@@ -983,13 +999,97 @@ el("g-til").addEventListener("click", ev => {
   gaveTil = c.dataset.id; tegnTilChips();
 });
 
-function visBillede(){
-  const b = sikkerUrl(gaveBillede);
-  el("g-forhaand").hidden = !b;
-  if(b) el("g-billede").src = b;
+/* Et billede man selv har valgt fra telefonen (v3.17.0). Det skrumpes i
+   browseren med det samme, men lægges først op når der trykkes Gem —
+   så efterlader et fortrudt ark ingen fil. */
+let gaveFil = null;          // { blob, type, endelse } der venter på at blive lagt op
+let gaveFilUrl = "";         // midlertidig adresse til forhåndsvisningen
+let billedeFraOpslag = false;
+
+const BILLED_BUCKET = "retbilleder";
+const BILLED_MAPPE  = "gaver/";
+const BILLED_ROD    = SUPABASE_URL + "/storage/v1/object/public/" + BILLED_BUCKET + "/";
+const BILLED_MAX    = 900;   // længste side i pixels — rigeligt til et kort på telefonen
+
+/* Stien i vores eget lager, hvis billedet er et vi selv har lagt op.
+   Tom streng for billeder der bare peger på en butik. */
+function egetBilledeSti(url){
+  const u = String(url || "");
+  if(u.indexOf(BILLED_ROD + BILLED_MAPPE) !== 0) return "";
+  const sti = u.slice(BILLED_ROD.length).split(/[?#]/)[0];
+  return /^gaver\/[a-z0-9._-]+$/i.test(sti) ? sti : "";
 }
-el("g-billede").addEventListener("error", () => { gaveBillede = ""; el("g-forhaand").hidden = true; });
-el("g-fjernbillede").onclick = () => { gaveBillede = ""; visBillede(); };
+async function sletBilleder(stier){
+  stier = (stier || []).filter(Boolean);
+  if(!stier.length) return;
+  try { await sb.storage.from(BILLED_BUCKET).remove(stier); }
+  catch(e){ console.warn("Kunne ikke rydde billeder", e); }
+}
+
+function rydFil(){
+  if(gaveFilUrl){ try { URL.revokeObjectURL(gaveFilUrl); } catch(e){} }
+  gaveFil = null; gaveFilUrl = "";
+  el("g-fil").value = "";
+}
+function visBillede(){
+  const b = gaveFilUrl || sikkerUrl(gaveBillede);
+  el("g-billede").hidden = !b;
+  el("g-udenbillede").hidden = !!b;
+  el("g-fjernbillede").hidden = !b;
+  el("g-filknap").textContent = b ? "Skift billede" : "Vælg billede";
+  if(b) el("g-billede").src = b; else el("g-billede").removeAttribute("src");
+}
+/* Kan billedet ikke hentes? Kom det fra et opslag lige nu, droppes det
+   igen — så gemmes der ikke et knækket ikon. Et billede der ALLEREDE er
+   gemt, røres ikke: det kan være nettet der driller et øjeblik, og et
+   billede man selv har lagt op, kan ikke hentes frem igen. */
+el("g-billede").addEventListener("error", () => {
+  if(gaveFilUrl) return;
+  if(billedeFraOpslag){ gaveBillede = ""; billedeFraOpslag = false; visBillede(); return; }
+  el("g-billede").hidden = true;
+  el("g-udenbillede").hidden = false;
+});
+el("g-fjernbillede").onclick = () => { rydFil(); gaveBillede = ""; billedeFraOpslag = false; visBillede(); };
+
+/* Skrumper et foto, så det ikke fylder flere megabyte. */
+async function skrumpBillede(fil){
+  const kilde = await new Promise((ok, fejl) => {
+    const adr = URL.createObjectURL(fil);
+    const img = new Image();
+    img.onload = () => { URL.revokeObjectURL(adr); ok(img); };
+    img.onerror = () => { URL.revokeObjectURL(adr); fejl(new Error("kan ikke læse billedet")); };
+    img.src = adr;
+  });
+  const skala = Math.min(1, BILLED_MAX / Math.max(kilde.naturalWidth, kilde.naturalHeight));
+  const c = document.createElement("canvas");
+  c.width  = Math.max(1, Math.round(kilde.naturalWidth * skala));
+  c.height = Math.max(1, Math.round(kilde.naturalHeight * skala));
+  const ctx = c.getContext("2d");
+  /* Hvid bund: et skærmbillede med gennemsigtighed ville ellers blive sort som jpeg. */
+  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height);
+  ctx.drawImage(kilde, 0, 0, c.width, c.height);
+  const somBlob = (type, kval) => new Promise(r => c.toBlob(r, type, kval));
+  let blob = await somBlob("image/webp", 0.82);
+  /* En browser der ikke kan webp, svarer med png. Så hellere jpeg. */
+  if(!blob || blob.type !== "image/webp") blob = await somBlob("image/jpeg", 0.85);
+  if(!blob) throw new Error("kunne ikke skrumpe billedet");
+  return { blob, type: blob.type, endelse: blob.type === "image/webp" ? "webp" : "jpg" };
+}
+el("g-fil").addEventListener("change", async () => {
+  const fil = el("g-fil").files && el("g-fil").files[0];
+  if(!fil) return;
+  try {
+    const ny = await skrumpBillede(fil);
+    rydFil();
+    gaveFil = ny;
+    gaveFilUrl = URL.createObjectURL(ny.blob);
+    billedeFraOpslag = false;
+    visBillede();
+  } catch(e){
+    el("g-fil").value = "";
+    toast("Kunne ikke bruge det billede: " + (e.message || e));
+  }
+});
 
 function opslagTekst(klasse, html){
   const o = el("g-opslag");
@@ -1006,6 +1106,8 @@ function aabnGave(g, forud){
   el("g-pris").value = g && g.pris != null ? String(g.pris).replace(".", ",") : "";
   el("g-note").value = g ? (g.note || "") : "";
   gaveBillede = g ? (g.billede || "") : "";
+  rydFil();
+  billedeFraOpslag = false;
   gaveTil = g ? g.til : (person(valgtPerson) ? valgtPerson : (personer[0] && personer[0].id));
   roert = { navn: !!g, pris: !!g };
   sidstSlaaetOp = g ? sikkerUrl(g.url) : "";
@@ -1059,7 +1161,7 @@ async function slaaOp(){
   if(svar.pris != null && !fremmed && (!roert.pris || !el("g-pris").value.trim())){
     el("g-pris").value = String(svar.pris).replace(".", ","); fundet.push("pris");
   }
-  if(svar.billede && !gaveBillede){ gaveBillede = svar.billede; visBillede(); fundet.push("billede"); }
+  if(svar.billede && !gaveBillede && !gaveFil){ gaveBillede = svar.billede; billedeFraOpslag = true; visBillede(); fundet.push("billede"); }
   let tekst = fundet.length ? "Fandt " + fundet.join(", ") + "." : "Fandt ikke noget nyt på siden.";
   if(fremmed) tekst += " Prisen stod i " + esc(svar.valuta) + " (" + esc(String(svar.pris).replace(".", ",")) + ") — skriv selv cirka pris i kroner.";
   else if(svar.pris == null) tekst += " Ingen pris — skriv den selv.";
@@ -1092,7 +1194,17 @@ el("g-gem").onclick = async () => {
 
   const raekke = { til: gaveTil, navn, url, pris, billede: sikkerUrl(gaveBillede), note: el("g-note").value.trim() };
   el("g-gem").disabled = true;
+  let nySti = "";
+  const gammelSti = gaveRet ? egetBilledeSti(gaveRet.billede) : "";
   try {
+    /* Et valgt billede lægges op FØR gaven gemmes, så rækken aldrig peger
+       på en fil der ikke findes. */
+    if(gaveFil){
+      nySti = BILLED_MAPPE + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8) + "." + gaveFil.endelse;
+      const op = await sb.storage.from(BILLED_BUCKET).upload(nySti, gaveFil.blob, { contentType: gaveFil.type, cacheControl: "31536000" });
+      if(op.error){ nySti = ""; throw new Error("billedet kunne ikke lægges op (" + op.error.message + ")"); }
+      raekke.billede = BILLED_ROD + nySti;
+    }
     if(gaveRet){
       /* Flyttes gaven til en anden person, må modtageren ikke stå som giver. */
       if(gaveRet.til !== gaveTil) raekke.fra = (gaveRet.fra || []).filter(id => id !== gaveTil);
@@ -1102,12 +1214,20 @@ el("g-gem").onclick = async () => {
       if(error) throw error;
       if(data && data[0] && !gaver.some(g => g.id === data[0].id)) gaver.push(data[0]);
     }
+    /* Gaven ER gemt. Et gammelt billede vi selv har lagt op, og som nu er
+       skiftet ud eller fjernet, ryddes væk — først nu, så et fejlet gem
+       ikke efterlader en gave uden sit billede. */
+    if(gammelSti && gammelSti !== egetBilledeSti(raekke.billede)) sletBilleder([gammelSti]);
+    nySti = "";
+    rydFil();
     valgtPerson = gaveTil;
     try { localStorage.setItem(HUSK_PERSON, valgtPerson); } catch(e){}
     luk("gave-ark");
     tegn();
     toast(gaveRet ? "Gemt" : "Lagt på " + person(gaveTil).navn + "s liste");
   } catch(e){
+    /* Blev billedet lagt op, men gaven ikke gemt, skal filen ikke ligge og flyde. */
+    if(nySti) sletBilleder([nySti]);
     fejl.textContent = "Kunne ikke gemme: " + (e.message || e);
   } finally { el("g-gem").disabled = false; }
 };
@@ -1118,6 +1238,7 @@ el("g-slet").onclick = async () => {
   if(!(await spoerg("Slet gaven?", "“" + g.navn + "” fjernes helt fra gavelisten."))) return;
   const { error } = await sb.from("julegave_gaver").delete().eq("id", g.id);
   if(error){ toast("Kunne ikke slette: " + error.message); return; }
+  sletBilleder([egetBilledeSti(g.billede)]);
   gaver = gaver.filter(x => x.id !== g.id);
   luk("gave-ark"); tegn(); toast("Slettet");
 };
@@ -1241,8 +1362,10 @@ el("p-slet").onclick = async () => {
     for(const g of gaver.filter(x => x.til !== p.id && (x.fra || []).indexOf(p.id) > -1)){
       await gemGave(g.id, { fra: g.fra.filter(id => id !== p.id) });
     }
+    const billeder = gaver.filter(g => g.til === p.id).map(g => egetBilledeSti(g.billede));
     const { error } = await sb.from("julegave_personer").delete().eq("id", p.id);
     if(error) throw error;
+    sletBilleder(billeder);
     personer = personer.filter(x => x.id !== p.id);
     gaver = gaver.filter(g => g.til !== p.id);
     if(valgtPerson === p.id) valgtPerson = personer.length ? personer[0].id : null;
