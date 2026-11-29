@@ -110,6 +110,16 @@ main{padding:14px;max-width:640px;margin:0 auto}
 .persontop{display:flex;align-items:center;gap:8px;margin-bottom:10px}
 .persontop h2{font-family:var(--font-display);font-size:21px;font-weight:800;letter-spacing:-.015em;margin:0;flex:1;min-width:0}
 .persontop .sum{font-size:13px;color:var(--muted)}
+/* Sammenregningen pr. person (v3.18.0): tre tal under navnet. */
+.regnskab{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:6px}
+.regnskab div{border-radius:12px;padding:9px 10px;background:var(--surface);border:1px solid var(--line);min-width:0}
+.regnskab b{display:block;font-size:16px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.regnskab span{display:block;font-size:12px;color:var(--muted);line-height:1.25;margin-top:1px}
+.regnskab .vi{background:var(--gran-bg);border-color:transparent}
+.regnskab .vi b{color:var(--gran)}
+.regnskab .de{background:var(--blaa-bg);border-color:transparent}
+.regnskab .de b{color:var(--blaa)}
+.regnnote{font-size:12px;color:var(--muted);margin:0 2px 12px}
 .ikonknap{
   width:var(--tap);height:var(--tap);flex:none;border-radius:50%;display:grid;place-items:center;color:var(--muted);
 }
@@ -764,6 +774,23 @@ function tekstdel(g, ekstra){
        + '</div>';
 }
 
+/* Hvor meget er der i alt på vej til en person? Delt i de tre steder en
+   gave kan stå: det vi selv køber, det andre er bedt om, og idéer der
+   endnu ikke er valgt. Gaver uden pris kan ikke lægges sammen — de
+   tælles for sig, så tallet ikke ser mere færdigt ud end det er. */
+function personRegnskab(personId){
+  const r = { vi: 0, de: 0, ideer: 0, udenPris: 0 };
+  gaver.forEach(g => {
+    if(g.til !== personId) return;
+    if(g.pris == null || !isFinite(Number(g.pris))){ r.udenPris++; return; }
+    const pris = Number(g.pris);
+    if(g.status !== "valgt") r.ideer += pris;
+    else if(g.koeber === "de") r.de += pris;
+    else r.vi += pris;
+  });
+  return r;
+}
+
 /* ---------- fanen Idéer ---------- */
 function tegnIdeer(){
   if(!personer.length){
@@ -787,6 +814,17 @@ function tegnIdeer(){
   h += '<div class="persontop"><h2>Til ' + esc(p.navn) + '</h2>'
      + (mine.length ? '<span class="sum">' + mine.length + (mine.length === 1 ? ' gave' : ' gaver') + '</span>' : '')
      + '<button class="ikonknap" data-p="ret" data-id="' + p.id + '" aria-label="Ret ' + esc(p.navn) + '">' + IKON.ret + '</button></div>';
+
+  if(mine.length){
+    const r = personRegnskab(p.id);
+    h += '<div class="regnskab" id="regnskab">'
+       +   '<div class="vi"><b class="tal">' + esc(kr(r.vi)) + '</b><span>Vi køber</span></div>'
+       +   '<div class="de"><b class="tal">' + esc(kr(r.de)) + '</b><span>Ønsket hos andre</span></div>'
+       +   '<div><b class="tal">' + esc(kr(r.ideer)) + '</b><span>Idéer</span></div>'
+       + '</div>'
+       + (r.udenPris ? '<div class="regnnote" id="regnnote">' + r.udenPris + (r.udenPris === 1 ? ' gave' : ' gaver') + ' uden pris tæller ikke med</div>'
+                     : '<div class="regnnote"></div>');
+  }
 
   if(!mine.length){
     h += '<div class="tom"><span class="stor">🎁</span><b>Ingen idéer til ' + esc(p.navn) + ' endnu</b>'
