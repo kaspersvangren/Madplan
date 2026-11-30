@@ -186,6 +186,16 @@ main{padding:14px;max-width:640px;margin:0 auto}
 .gruppetop h2{font-family:var(--font-display);font-size:19px;font-weight:800;letter-spacing:-.015em;margin:0;flex:1;min-width:0}
 .gruppetop .sum{font-size:13px;color:var(--muted);white-space:nowrap}
 .gruppeknapper{display:flex;gap:8px;margin:0 0 10px}
+/* Vælgeren "Pr. person / Pr. butik" og sorteringen på Idéer (v3.19.0). */
+.skifter{display:flex;align-items:center;gap:8px;margin:0 0 14px}
+.skifter .lbl{font-size:13px;color:var(--muted);flex:none}
+.skifter .valgrad{display:flex;flex:1;min-width:0;background:var(--chip);border:1px solid var(--line);border-radius:22px;padding:3px}
+.skifter button{
+  flex:1;min-height:40px;padding:0 10px;border-radius:20px;font-size:14px;font-weight:600;color:var(--muted);white-space:nowrap;
+}
+.skifter button.valgt{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.overblik .fordeling{font-size:13px;color:var(--muted);margin-top:8px}
+.overblik .fordeling b{display:inline;font:600 13px var(--font-body);letter-spacing:0;color:var(--ink)}
 .gruppeknapper .vaelg{flex:1;justify-content:center;margin:0}
 
 .overblik{
@@ -507,11 +517,15 @@ const SUPABASE_URL = "https://kargzxpaaganyfnpyvmb.supabase.co";
 const SUPABASE_KEY = "sb_publishable_Z6Hxu-FsXtCk3FTczyFOBQ_bjhW_Xld";
 const HUSK_PERSON = "julegaver-person";
 const HUSK_FANE   = "julegaver-fane";
+const HUSK_KOEBVIS = "julegaver-koebvis";
+const HUSK_IDESORT = "julegaver-idesort";
 
 let sb = null;
 let personer = [];     // [{id, navn, sortering, standard_giver}]
 let gaver = [];        // [{id, til, navn, url, pris, billede, note, status, fra[], koeber, trin}]
 let fane = "ideer";
+let koebVisning = "person";   // "person" eller "butik" — hvordan Vi køber er samlet
+let ideSort = "tilfoejet";    // "tilfoejet", "butik" eller "pris" — rækkefølgen på Idéer
 let valgtPerson = null;
 
 const el  = id => document.getElementById(id);
@@ -774,6 +788,39 @@ function tekstdel(g, ekstra){
        + '</div>';
 }
 
+/* Butikken er adressen fra linket ("br.dk"). Små bogstaver, så "BR.dk"
+   og "br.dk" ikke bliver til to butikker. Tom streng = intet link. */
+function butikNoegle(g){ return butikAf(g.url).toLowerCase(); }
+function antalTekst(n, en, flere){ return n + " " + (n === 1 ? en : flere); }
+
+/* Sammenligner to gaver efter butik: alfabetisk, og dem uden link sidst. */
+function efterButik(a, b){
+  const x = butikNoegle(a), y = butikNoegle(b);
+  if(x === y) return 0;
+  if(!x) return 1;
+  if(!y) return -1;
+  return x.localeCompare(y, "da");
+}
+/* Rækkefølgen på en persons idéliste. Returnerer en NY liste — den
+   fælles liste må ikke bytte rundt, for den er også rækkefølgen
+   "tilføjet". Ved lighed afgør tilføjelses-rækkefølgen, så listen ikke
+   hopper rundt fra gang til gang. */
+function sorterGaver(liste, efter){
+  const ud = liste.map((g, i) => ({ g, i }));
+  if(efter === "butik") ud.sort((a, b) => efterButik(a.g, b.g) || a.i - b.i);
+  else if(efter === "pris") ud.sort((a, b) => {
+    const x = a.g.pris == null ? Infinity : Number(a.g.pris), y = b.g.pris == null ? Infinity : Number(b.g.pris);
+    return (x === y ? 0 : x < y ? -1 : 1) || a.i - b.i;       // billigst først, uden pris sidst
+  });
+  return ud.map(o => o.g);
+}
+function skifterHtml(id, etiket, attr, valgt, muligheder){
+  return '<div class="skifter" id="' + id + '">' + (etiket ? '<span class="lbl">' + etiket + '</span>' : '')
+       + '<div class="valgrad" role="group"' + (etiket ? ' aria-label="' + etiket + '"' : '') + '>'
+       + muligheder.map(m => '<button type="button" class="' + (m[0] === valgt ? 'valgt' : '') + '" ' + attr + '="' + m[0] + '" aria-pressed="' + (m[0] === valgt) + '">' + m[1] + '</button>').join("")
+       + '</div></div>';
+}
+
 /* Hvor meget er der i alt på vej til en person? Delt i de tre steder en
    gave kan stå: det vi selv køber, det andre er bedt om, og idéer der
    endnu ikke er valgt. Gaver uden pris kan ikke lægges sammen — de
@@ -832,7 +879,12 @@ function tegnIdeer(){
     return h;
   }
 
-  ideer.forEach(g => {
+  /* Sorteringen er kun værd at vise, når der er noget at sortere. */
+  if(mine.length > 1){
+    h += skifterHtml("idesort", "Sortér", "data-sort", ideSort, [["tilfoejet", "Tilføjet"], ["butik", "Butik"], ["pris", "Pris"]]);
+  }
+
+  sorterGaver(ideer, ideSort).forEach(g => {
     h += '<article class="gave" data-gave="' + g.id + '">'
        +   '<div class="ghoved">' + billedHtml(g) + tekstdel(g) + '</div>'
        +   '<div class="gknapper">' + vaerktoej(g) + '<span class="luft"></span>'
@@ -841,7 +893,7 @@ function tegnIdeer(){
        + '</article>';
   });
 
-  valgte.forEach(g => {
+  sorterGaver(valgte, ideSort).forEach(g => {
     const fra = navneliste(g.fra) || "ukendt";
     const m = g.koeber === "vi"
       ? '<span class="maerke vi">Vi køber · fra ' + esc(fra) + '</span>'
@@ -880,24 +932,49 @@ function tegnKoeb(vi){
         + '<div class="bjaelke" aria-hidden="true">'
         +   '<i class="k" style="width:' + (100 * koebt.length / vi.length) + '%"></i>'
         +   '<i class="b" style="width:' + (100 * bestilt.length / vi.length) + '%"></i>'
-        + '</div></div>';
+        + '</div>'
+        + '<div class="fordeling" id="fordeling"><b>' + rest.length + '</b> mangler · <b>' + bestilt.length + '</b> bestilt · <b>'
+        +   koebt.length + '</b> købt</div>'
+        + '</div>'
+        + skifterHtml("koebvis", "", "data-vis", koebVisning, [["person", "Pr. person"], ["butik", "Pr. butik"]]);
+
+  /* Det der mangler står øverst i hver gruppe, det købte synker til bunds. */
+  const efterTrin = (a, b) => TRIN_VI.indexOf(a.trin) - TRIN_VI.indexOf(b.trin);
+  const kort = (g, maerke) =>
+      '<article class="gave' + (g.trin === "koebt" ? ' faerdig' : '') + '" data-gave="' + g.id + '">'
+    +   '<div class="ghoved">' + billedHtml(g) + tekstdel(g, maerke ? '<span class="maerke vi">' + esc(maerke) + '</span>' : '') + '</div>'
+    +   '<div class="gknapper">' + vaerktoej(g) + '<span class="luft"></span>' + trinKnap(g) + '</div>'
+    + '</article>';
+  const gruppe = (titel, liste, tegnKort) =>
+      '<section class="gruppe"><div class="gruppetop"><h2>' + esc(titel) + '</h2>'
+    + '<span class="sum tal">' + antalTekst(liste.length, "gave", "gaver") + ' · ' + esc(kr(sum(liste))) + '</span></div>'
+    + liste.map(tegnKort).join("") + '</section>';
+
+  if(koebVisning === "butik"){
+    /* Samlet pr. butik, så man kan lave én bestilling ad gangen. Inde i
+       butikken: det der mangler først, og ellers i personernes rækkefølge. */
+    const plads = id => { const i = personer.findIndex(p => p.id === id); return i < 0 ? 999 : i; };
+    const butikker = new Map();
+    vi.slice().sort(efterButik).forEach(g => {
+      const n = butikNoegle(g);
+      if(!butikker.has(n)) butikker.set(n, []);
+      butikker.get(n).push(g);
+    });
+    butikker.forEach((liste, n) => {
+      liste.sort((a, b) => efterTrin(a, b) || plads(a.til) - plads(b.til));
+      h += gruppe(n || "Uden link", liste, g => {
+        const til = person(g.til), fra = navneliste(g.fra);
+        return kort(g, "til " + (til ? til.navn : "ukendt") + (fra ? " · fra " + fra : ""));
+      });
+    });
+    return h;
+  }
 
   personer.forEach(p => {
     const mine = vi.filter(g => g.til === p.id);
     if(!mine.length) return;
-    /* Det der mangler står øverst, det købte synker til bunds. */
-    mine.sort((a, b) => TRIN_VI.indexOf(a.trin) - TRIN_VI.indexOf(b.trin));
-    h += '<section class="gruppe"><div class="gruppetop"><h2>Til ' + esc(p.navn) + '</h2>'
-       + '<span class="sum tal">' + esc(kr(sum(mine))) + '</span></div>';
-    mine.forEach(g => {
-      const fra = navneliste(g.fra);
-      h += '<article class="gave' + (g.trin === "koebt" ? ' faerdig' : '') + '" data-gave="' + g.id + '">'
-         +   '<div class="ghoved">' + billedHtml(g)
-         +     tekstdel(g, fra ? '<span class="maerke vi">fra ' + esc(fra) + '</span>' : '') + '</div>'
-         +   '<div class="gknapper">' + vaerktoej(g) + '<span class="luft"></span>' + trinKnap(g) + '</div>'
-         + '</article>';
-    });
-    h += '</section>';
+    mine.sort(efterTrin);
+    h += gruppe("Til " + p.navn, mine, g => { const fra = navneliste(g.fra); return kort(g, fra ? "fra " + fra : ""); });
   });
   return h;
 }
@@ -969,8 +1046,22 @@ function tegnOensker(de){
    TRYK I LISTERNE (én lytter på hele siden)
    ===================================================================== */
 el("side").addEventListener("click", async ev => {
-  const k = ev.target.closest("[data-g],[data-p],[data-o]");
+  const k = ev.target.closest("[data-g],[data-p],[data-o],[data-vis],[data-sort]");
   if(!k) return;
+
+  if(k.dataset.vis){
+    koebVisning = k.dataset.vis === "butik" ? "butik" : "person";
+    try { localStorage.setItem(HUSK_KOEBVIS, koebVisning); } catch(e){}
+    return tegn();
+  }
+  if(k.dataset.sort){
+    ideSort = ["tilfoejet", "butik", "pris"].indexOf(k.dataset.sort) > -1 ? k.dataset.sort : "tilfoejet";
+    try { localStorage.setItem(HUSK_IDESORT, ideSort); } catch(e){}
+    const rul = el("personrad") ? el("personrad").scrollLeft : 0;
+    tegn();
+    if(el("personrad")) el("personrad").scrollLeft = rul;
+    return;
+  }
 
   if(k.dataset.p === "vaelg"){
     valgtPerson = k.dataset.id;
@@ -1442,6 +1533,8 @@ async function blivKlar(){
   try {
     try { valgtPerson = localStorage.getItem(HUSK_PERSON); } catch(e){}
     try { const f = localStorage.getItem(HUSK_FANE); if(f === "ideer" || f === "koeb" || f === "oensker") fane = f; } catch(e){}
+    try { const v = localStorage.getItem(HUSK_KOEBVIS); if(v === "person" || v === "butik") koebVisning = v; } catch(e){}
+    try { const o = localStorage.getItem(HUSK_IDESORT); if(o === "tilfoejet" || o === "butik" || o === "pris") ideSort = o; } catch(e){}
     await hentAlt();
   } catch(e){
     el("vent").textContent = "Kunne ikke hente gavelisten: " + (e.message || e);
