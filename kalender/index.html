@@ -487,6 +487,11 @@ html[data-theme="dark"] .mark.frost{background:rgba(120,180,240,.18);color:#8fc2
 .dagrad .pil{color:var(--muted);flex:none}
 
 .valgrad{display:flex;gap:9px;align-items:center;margin-bottom:10px}
+/* Særlig dag (v3.20.0) */
+.saerligfelt{margin:0 0 12px}
+.saerligfelt input{width:100%;height:44px;padding:0 12px;border:1px solid var(--line-strong);border-radius:10px;
+  background:var(--surface);color:var(--ink);font:inherit;font-size:16px}
+.saerligmaerke{display:block;font-size:12px;font-weight:700;color:var(--mad);letter-spacing:.02em;margin-bottom:1px}
 .valgrad .etiket{font-size:13px;color:var(--muted);width:86px;flex:none}
 .valgrad .vaerdi{flex:1;min-width:0;font-size:15px}
 .trin{display:flex;align-items:center;gap:4px}
@@ -1808,6 +1813,7 @@ html[data-theme="dark"] .nemsum .linje span.naaet{background:#6DBE86}
     <label class="check"><input type="checkbox" id="r-nem"> Nem ret</label>
     <label class="check"><input type="checkbox" id="r-agnes"> Agnes kan lide</label>
     <label class="check"><input type="checkbox" id="r-tilbehoer"> Det her er tilbehør</label>
+    <label class="check"><input type="checkbox" id="r-dessert"> Det her er en dessert</label>
 
     <div class="valgrad" style="margin-top:12px">
       <span class="etiket">I fryseren</span>
@@ -1869,15 +1875,31 @@ html[data-theme="dark"] .nemsum .linje span.naaet{background:#6DBE86}
     <h2 id="dag-titel"></h2>
     <div class="meta" id="dag-meta"></div>
 
+    <!-- Særlig dag (v3.20.0): flere hovedretter og dessert -->
+    <label class="check"><input type="checkbox" id="dag-saerlig"> Særlig dag — flere hovedretter og dessert</label>
+    <div class="saerligfelt" id="dag-saerlig-felt" hidden>
+      <input type="text" id="dag-saerlig-navn" placeholder="Anledning, fx Juleaften" maxlength="60" autocomplete="off">
+    </div>
+
     <div class="valgrad">
-      <span class="etiket">Aftensmad</span>
+      <span class="etiket" id="dag-ret-etiket">Aftensmad</span>
       <span class="vaerdi" id="dag-ret">—</span>
       <button class="btn" style="flex:none;width:auto;height:40px;padding:0 14px" id="dag-vaelg">Vælg</button>
+    </div>
+    <div class="valgrad" id="dag-ekstra-rad" hidden>
+      <span class="etiket">Flere retter</span>
+      <span class="vaerdi" id="dag-ekstra">—</span>
+      <button class="btn" style="flex:none;width:auto;height:40px;padding:0 14px" id="dag-vaelg-ekstra">Vælg</button>
     </div>
     <div class="valgrad">
       <span class="etiket">Tilbehør</span>
       <span class="vaerdi" id="dag-tilbehoer">—</span>
       <button class="btn" style="flex:none;width:auto;height:40px;padding:0 14px" id="dag-vaelg-tilbehoer">Vælg</button>
+    </div>
+    <div class="valgrad" id="dag-dessert-rad" hidden>
+      <span class="etiket">Dessert</span>
+      <span class="vaerdi" id="dag-dessert">—</span>
+      <button class="btn" style="flex:none;width:auto;height:40px;padding:0 14px" id="dag-vaelg-dessert">Vælg</button>
     </div>
     <div class="valgrad" id="dag-portioner-rad">
       <span class="etiket">Portioner</span>
@@ -2585,7 +2607,7 @@ html[data-theme="dark"] .nemsum .linje span.naaet{background:#6DBE86}
 /* =======================================================================
    Indstillinger du kan skrue på
    ======================================================================= */
-const VERSION      = "3.19.0";  // tælles op ved hver ny udgave af filen
+const VERSION      = "3.20.0";  // tælles op ved hver ny udgave af filen
 const IDLE_MS      = 60000;   // millisekunder uden berøring før visningen går hjem til i dag
 const IDLE_ANDET_MS= 900000;  // det samme, men når man står i en anden fane end kalenderen (15 min)
 const IDLE_ARBEJDE_MS = 3600000; // og når der står en halvfærdig oprettelse åben (1 time)
@@ -3372,7 +3394,10 @@ let retter = [], ingredienser = [], madplanDage = [];
 let soegning = "";
 const filtre = { vegetar:"fri", nem:"fri", agnes_kan_lide:"fri" };   // fri | krav | uden
 const FILTERNAVNE = { vegetar:"Veg.", nem:"Nem", agnes_kan_lide:"Agnes" };
-let visTilbehoer = false;
+/* Kogebogen viser én slags ad gangen: retter, tilbehør eller desserter
+   (dessert kom til i v3.20.0). */
+let visSlags = "ret";
+const retSlags = r => r.er_dessert ? "dessert" : r.er_tilbehoer ? "tilbehoer" : "ret";
 let visKunFrost = false;
 let visKunTilbud = false;
 let vaelgKunTilbud = false;
@@ -3395,9 +3420,18 @@ function erSpist(ds){
   return n.getHours() + n.getMinutes() / 60 >= SPISE_TIME;
 }
 
+/* Står retten på dagen? Som første hovedret, og på en særlig dag også
+   som ekstra hovedret eller dessert (v3.20.0). Tilbehør tæller ikke —
+   det har det aldrig gjort. */
+function dagHarRet(m, retId){
+  if(!m || !retId) return false;
+  if(m.ret_id === retId) return true;
+  return dagHovedretter(m).some(r => r.id === retId) || dagDesserter(m).some(r => r.id === retId);
+}
+
 function sidstSpist(retId){
   const dage = madplanDage
-    .filter(m => m.ret_id === retId && erSpist(m.dato))
+    .filter(m => dagHarRet(m, retId) && erSpist(m.dato))
     .map(m => m.dato).sort();
   return dage.length ? dage[dage.length-1] : null;
 }
@@ -3407,7 +3441,7 @@ function sidstSpist(retId){
    mening at få at vide at retten er planlagt netop dér. */
 function planlagtTil(retId, undtagen){
   const dage = madplanDage
-    .filter(m => m.ret_id === retId && !erSpist(m.dato) && m.dato !== undtagen)
+    .filter(m => dagHarRet(m, retId) && !erSpist(m.dato) && m.dato !== undtagen)
     .map(m => m.dato).sort();
   return dage.length ? dage[0] : null;
 }
@@ -3505,21 +3539,22 @@ function tegnFiltre(){
       '<button class="fchip" data-filter="'+n+'" data-stand="'+filtre[n]+'" title="'+HELE[n]+'">'
       + (tegn[filtre[n]] ? '<span class="tegn">'+tegn[filtre[n]]+'</span>' : '')
       + FILTERNAVNE[n] + '</button>').join("")
-    + '<button class="fchip" data-tilbehoer="1" data-stand="'+(visTilbehoer?"krav":"fri")+'" title="Vis tilbehør i stedet for retter">Tilbehør</button>'
+    + '<button class="fchip" data-slags="tilbehoer" data-stand="'+(visSlags==="tilbehoer"?"krav":"fri")+'" title="Vis tilbehør i stedet for retter">Tilbehør</button>'
+    + '<button class="fchip" data-slags="dessert" data-stand="'+(visSlags==="dessert"?"krav":"fri")+'" title="Vis desserter i stedet for retter">Dessert</button>'
     + '<button class="fchip ikon" data-frost="1" data-stand="'+(visKunFrost?"krav":"fri")+'" title="Kun retter der står i fryseren" aria-label="Kun retter der står i fryseren">❄</button>'
     + '<button class="fchip ikon" data-tilbud="1" data-stand="'+(visKunTilbud?"krav":"fri")+'" title="Kun retter med tilbud på hovedingrediensen" aria-label="Kun retter med tilbud">★</button>';
   void naeste;
 }
 document.getElementById("filtre").addEventListener("click", ev => {
   const f = ev.target.closest("[data-filter]");
-  const t = ev.target.closest("[data-tilbehoer]");
+  const t = ev.target.closest("[data-slags]");
   const fr = ev.target.closest("[data-frost]");
   const tb = ev.target.closest("[data-tilbud]");
   if(f){
     const naeste = { fri:"krav", krav:"uden", uden:"fri" };
     filtre[f.dataset.filter] = naeste[filtre[f.dataset.filter]];
   } else if(t){
-    visTilbehoer = !visTilbehoer;
+    visSlags = visSlags === t.dataset.slags ? "ret" : t.dataset.slags;
   } else if(fr){
     visKunFrost = !visKunFrost;
   } else if(tb){
@@ -3541,7 +3576,7 @@ document.getElementById("soeg").addEventListener("input", ev => {
 
 function filtreredeRetter(){
   return retter.filter(r => {
-    if(!!r.er_tilbehoer !== visTilbehoer) return false;
+    if(retSlags(r) !== visSlags) return false;
     if(visKunFrost && frostLager(r.id) === 0) return false;
     if(visKunTilbud && !tilbudRetKort.has(r.id)) return false;
     for(const n of Object.keys(FILTERNAVNE)){
@@ -3577,6 +3612,7 @@ function renderKogebog(){
       r.nem && '<span class="mark">nem</span>',
       r.agnes_kan_lide && '<span class="mark">Agnes</span>',
       r.er_tilbehoer && '<span class="mark tilbehoer">tilbehør</span>',
+      r.er_dessert && '<span class="mark tilbehoer">dessert</span>',
       frostMaerke(r.id)
     ].filter(Boolean).join(" ");
     const sidstTekst = retNaar(r.id);
@@ -3649,7 +3685,7 @@ function aabnRet(id){
 
   document.getElementById("ret-titel").textContent = r.navn;
   const marker = [r.vegetar && "vegetar", r.nem && "nem ret", r.agnes_kan_lide && "Agnes kan lide",
-                  r.er_tilbehoer && "tilbehør"].filter(Boolean).join(" · ");
+                  r.er_tilbehoer && "tilbehør", r.er_dessert && "dessert"].filter(Boolean).join(" · ");
   document.getElementById("ret-meta").textContent =
     (marker ? marker + " · " : "") + lilleStart(retNaar(id));
 
@@ -3900,7 +3936,8 @@ function aabnRetRed(id){
   document.getElementById("r-vegetar").checked = r ? !!r.vegetar : false;
   document.getElementById("r-nem").checked     = r ? !!r.nem : false;
   document.getElementById("r-agnes").checked   = r ? !!r.agnes_kan_lide : false;
-  document.getElementById("r-tilbehoer").checked = r ? !!r.er_tilbehoer : visTilbehoer;
+  document.getElementById("r-tilbehoer").checked = r ? !!r.er_tilbehoer : visSlags === "tilbehoer";
+  document.getElementById("r-dessert").checked   = r ? !!r.er_dessert   : visSlags === "dessert";
   document.getElementById("r-url").value       = r ? (r.opskrift_url||"") : "";
   document.getElementById("r-opskrift-ing").value = r ? (r.opskrift_ingredienser||"") : "";
   document.getElementById("r-fremgang").value  = r ? (r.fremgangsmaade||"") : "";
@@ -4020,6 +4057,14 @@ document.getElementById("retred-fortryd").onclick = async () => {
   hide("retred-back");
 };
 
+/* En ret er ÉN slags: tilbehør og dessert udelukker hinanden. */
+document.getElementById("r-tilbehoer").addEventListener("change", ev => {
+  if(ev.target.checked) document.getElementById("r-dessert").checked = false;
+});
+document.getElementById("r-dessert").addEventListener("change", ev => {
+  if(ev.target.checked) document.getElementById("r-tilbehoer").checked = false;
+});
+
 document.getElementById("retred-gem").onclick = async () => {
   const navn = document.getElementById("r-navn").value.trim();
   document.getElementById("r-navn-err").classList.toggle("show", !navn);
@@ -4033,6 +4078,7 @@ document.getElementById("retred-gem").onclick = async () => {
     nem:            document.getElementById("r-nem").checked,
     agnes_kan_lide: document.getElementById("r-agnes").checked,
     er_tilbehoer:   document.getElementById("r-tilbehoer").checked,
+    er_dessert:     document.getElementById("r-dessert").checked,
     frost_lager:    kladdeFrost,
     opskrift_url:   document.getElementById("r-url").value.trim(),
     opskrift_ingredienser: document.getElementById("r-opskrift-ing").value.trim(),
@@ -4105,6 +4151,34 @@ let madplanUge = fredagFor(new Date());
 
 const madplanFor = ds => madplanDage.find(m => m.dato === ds) || null;
 
+/* =======================================================================
+   Særlig dag (v3.20.0)
+   En dag kan markeres som særlig (juleaften, nytår, fødselsdag). Så må
+   den have FLERE hovedretter og en eller flere DESSERTER.
+     ret_id / ret_navn   er stadig den første hovedret — så en ældre
+                         udgave af appen ser den og intet andet
+     ekstra_retter       resten af hovedretterne  [{id, navn}]
+     desserter           [{id, navn}]
+   Alt er spærret bag `saerlig`: slås den fra, tæller de ekstra retter og
+   desserterne ikke med nogen steder, og de ryddes ved næste gem.
+   "Frost eller rest" (hele retten fra fryseren) gælder kun den første
+   hovedret; de andre kan markeres ingrediens for ingrediens.
+   ======================================================================= */
+const listeAf = v => Array.isArray(v) ? v.filter(x => x && x.navn) : [];
+function dagHovedretter(m){
+  if(!m) return [];
+  const ud = [];
+  if(m.ret_navn) ud.push({ id: m.ret_id || null, navn: m.ret_navn });
+  if(m.saerlig) listeAf(m.ekstra_retter).forEach(r => ud.push(r));
+  return ud;
+}
+const dagDesserter = m => (m && m.saerlig) ? listeAf(m.desserter) : [];
+/* "Flæskesteg", "Flæskesteg og and", "Flæskesteg, and og laks" */
+function ogListe(navne){
+  if(navne.length < 2) return navne.join("");
+  return navne.slice(0, -1).join(", ") + " og " + navne[navne.length - 1];
+}
+
 async function gemDag(ds, felter){
   const nu = madplanFor(ds) || {};
   const raekke = Object.assign({
@@ -4117,7 +4191,11 @@ async function gemDag(ds, felter){
     helret_frost: nu.helret_frost || false,
     optoening_skjult: nu.optoening_skjult || false,
     frost_reserveret: nu.frost_reserveret || 0,
-    frost_afskrevet:  nu.frost_afskrevet  || false
+    frost_afskrevet:  nu.frost_afskrevet  || false,
+    saerlig:       !!nu.saerlig,
+    saerlig_navn:  nu.saerlig_navn || "",
+    ekstra_retter: Array.isArray(nu.ekstra_retter) ? nu.ekstra_retter : [],
+    desserter:     Array.isArray(nu.desserter) ? nu.desserter : []
   }, felter);
 
   const { data, error } = await sb.from("madplan").upsert(raekke, {onConflict:"dato"}).select();
@@ -4191,8 +4269,13 @@ function renderMadplan(){
     const under = [];
 
     if(m){
-      if(m.ret_navn) hoved = '<span class="r">' + esc(m.ret_navn) + '</span>';
+      const hovedretter = dagHovedretter(m).map(r => r.navn);
+      const saerligTekst = m.saerlig ? '<span class="saerligmaerke">★ ' + esc(m.saerlig_navn || "Særlig dag") + '</span>' : "";
+      if(hovedretter.length) hoved = saerligTekst + '<span class="r">' + esc(ogListe(hovedretter)) + '</span>';
+      else if(saerligTekst) hoved = saerligTekst + hoved;
       (m.tilbehoer || []).forEach(t => under.push(esc(t.navn)));
+      const des = dagDesserter(m).map(r => r.navn);
+      if(des.length) under.push("Dessert: " + esc(des.join(", ")));
       if(m.frost_reserveret > 0) under.push("❄ " + m.frost_reserveret + " fra fryseren");
       else {
         if(m.portioner > 1) under.push("×" + m.portioner);
@@ -4227,6 +4310,9 @@ const tomKladde = () => ({
   tilbehoer:[],                    // [{id, navn}] — id er tomt for noget tastet i hånden
   portioner:1, frost:false, helret_frost:false,
   frost_reserveret:0, frost_afskrevet:false,
+  saerlig:false, saerlig_navn:"",
+  ekstra_retter:[],                // flere hovedretter, kun på en særlig dag
+  desserter:[],                    // kun på en særlig dag
   ingMark:{}                       // "retId\u0000navn" -> {har, frost}
 });
 
@@ -4240,6 +4326,10 @@ function aabnDag(ds){
     helret_frost: !!m.helret_frost,
     frost_reserveret: m.frost_reserveret || 0,
     frost_afskrevet:  !!m.frost_afskrevet,
+    saerlig:       !!m.saerlig,
+    saerlig_navn:  m.saerlig_navn || "",
+    ekstra_retter: listeAf(m.ekstra_retter).slice(),
+    desserter:     listeAf(m.desserter).slice(),
     ingMark: {}
   } : tomKladde();
 
@@ -4270,6 +4360,15 @@ function tegnDagArk(){
 
   document.getElementById("dag-ret").textContent       = k.ret_navn || "—";
   document.getElementById("dag-tilbehoer").textContent = k.tilbehoer.length ? k.tilbehoer.map(t => t.navn).join(", ") : "—";
+  document.getElementById("dag-saerlig").checked       = k.saerlig;
+  document.getElementById("dag-saerlig-felt").hidden   = !k.saerlig;
+  if(document.activeElement !== document.getElementById("dag-saerlig-navn"))
+    document.getElementById("dag-saerlig-navn").value  = k.saerlig_navn;
+  document.getElementById("dag-ret-etiket").textContent = k.saerlig ? "Hovedret" : "Aftensmad";
+  document.getElementById("dag-ekstra-rad").hidden     = !k.saerlig;
+  document.getElementById("dag-ekstra").textContent    = k.ekstra_retter.length ? k.ekstra_retter.map(t => t.navn).join(", ") : "—";
+  document.getElementById("dag-dessert-rad").hidden    = !k.saerlig;
+  document.getElementById("dag-dessert").textContent   = k.desserter.length ? k.desserter.map(t => t.navn).join(", ") : "—";
   document.getElementById("dag-portioner").textContent = k.portioner;
   document.getElementById("dag-frost").checked         = k.frost;
   document.getElementById("dag-helfrost-felt").hidden  = !k.frost;
@@ -4319,14 +4418,22 @@ function tegnDagArk(){
   if(k.ret_id && retter.some(r => r.id === k.ret_id)){
     links.push({ id:k.ret_id, navn:k.ret_navn, ikon:bogIkon });
   }
+  if(k.saerlig) k.ekstra_retter.forEach(t => {
+    if(t.id && retter.some(r => r.id === t.id)) links.push({ id:t.id, navn:t.navn, ikon:bogIkon });
+  });
   k.tilbehoer.forEach(t => {
     if(t.id && retter.some(r => r.id === t.id)) links.push({ id:t.id, navn:t.navn, ikon:fadIkon });
+  });
+  const skeIkon = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4.5"/><path d="M8 11l4 10 4-10"/></svg>';
+  if(k.saerlig) k.desserter.forEach(t => {
+    if(t.id && retter.some(r => r.id === t.id)) links.push({ id:t.id, navn:t.navn, ikon:skeIkon });
   });
   document.getElementById("dag-links").innerHTML = links.map(l =>
     '<button class="handling" data-gaatil="'+l.id+'">' + l.ikon
     + '<span>Se <strong>'+esc(l.navn)+'</strong> i kogebogen</span></button>').join("");
 
-  document.getElementById("dag-ryd").hidden      = !k.ret_navn && !k.tilbehoer.length;
+  document.getElementById("dag-ryd").hidden      = !k.ret_navn && !k.tilbehoer.length
+    && !k.saerlig && !k.ekstra_retter.length && !k.desserter.length;
 }
 
 document.getElementById("dag-fortryd").onclick = () => hide("dag-back");
@@ -4348,6 +4455,15 @@ document.getElementById("dag-fryser-plus").onclick = () => {
   tegnDagArk();
 };
 
+document.getElementById("dag-saerlig").onchange = ev => {
+  dagKladde.saerlig = ev.target.checked;
+  tegnDagArk();
+  if(dagKladde.saerlig && !dagKladde.saerlig_navn) document.getElementById("dag-saerlig-navn").focus();
+};
+document.getElementById("dag-saerlig-navn").addEventListener("input", ev => {
+  dagKladde.saerlig_navn = ev.target.value;
+});
+
 document.getElementById("dag-frost").onchange = ev => {
   dagKladde.frost = ev.target.checked;
   if(!ev.target.checked) dagKladde.helret_frost = false;
@@ -4356,7 +4472,19 @@ document.getElementById("dag-frost").onchange = ev => {
 
 document.getElementById("dag-gem").onclick = async () => {
   const k = dagKladde;
-  const tom = !k.ret_navn && !k.tilbehoer.length && !k.frost && k.portioner === 1 && !k.frost_reserveret;
+  k.saerlig_navn = (k.saerlig_navn || "").trim().slice(0, 60);
+  /* Er dagen ikke (længere) særlig, hører de ekstra retter og desserterne
+     ikke til den. De ryddes her, så en ældre udgave af appen eller en
+     senere særlig-markering ikke pludselig vækker dem til live. */
+  if(!k.saerlig){ k.ekstra_retter = []; k.desserter = []; k.saerlig_navn = ""; }
+  /* Står der ekstra hovedretter men ingen FØRSTE, rykker den første op —
+     ret_id/ret_navn er det den ældre app og frost-logikken ser på. */
+  if(!k.ret_navn && k.ekstra_retter.length){
+    const f = k.ekstra_retter.shift();
+    k.ret_id = f.id || null; k.ret_navn = f.navn;
+  }
+  const tom = !k.ret_navn && !k.tilbehoer.length && !k.frost && k.portioner === 1 && !k.frost_reserveret
+           && !k.saerlig && !k.desserter.length;
   const knap = document.getElementById("dag-gem");
   knap.disabled = true; knap.textContent = "Gemmer …";
   if(tom){
@@ -4388,13 +4516,19 @@ document.getElementById("dag-links").addEventListener("click", ev => {
 });
 
 /* ---------- Vælgeren ---------- */
-let vaelgTilstand = "ret";     // ret | tilbehoer
+let vaelgTilstand = "ret";     // ret | tilbehoer | ekstra | dessert
+/* Flervalg: tryk slår til og fra, og arket bliver stående. Hvilken liste
+   i kladden et valg lander i. */
+const VAELG_FLER = { tilbehoer: "tilbehoer", ekstra: "ekstra_retter", dessert: "desserter" };
+const VAELG_TITEL = { ret: "Vælg ret", tilbehoer: "Vælg tilbehør", ekstra: "Vælg flere hovedretter", dessert: "Vælg dessert" };
 let vaelgSoeg = "";
 const vaelgFiltre = { vegetar:"fri", nem:"fri", agnes_kan_lide:"fri" };
 let vaelgKunFrost = false;
 
 document.getElementById("dag-vaelg").onclick           = () => aabnVaelger("ret");
 document.getElementById("dag-vaelg-tilbehoer").onclick = () => aabnVaelger("tilbehoer");
+document.getElementById("dag-vaelg-ekstra").onclick    = () => aabnVaelger("ekstra");
+document.getElementById("dag-vaelg-dessert").onclick   = () => aabnVaelger("dessert");
 document.getElementById("vaelg-fortryd").onclick       = () => hide("vaelg-back");
 
 /* ---------- Har vi noget hjemme? ----------
@@ -4408,15 +4542,12 @@ let imAaben = false;
 
 function tegnIngMark(){
   const blok = document.getElementById("dag-ingmark");
-  const kilder = ingKilder(dagKladde.ret_id ? {
-    ret_id: dagKladde.ret_id, ret_navn: dagKladde.ret_navn,
-    tilbehoer: dagKladde.tilbehoer
-  } : { tilbehoer: dagKladde.tilbehoer });
+  const kilder = ingKilder(dagKladde);
 
   imRader = [];
   kilder.forEach(kilde => {
     ingredienserFor(kilde.retId).forEach(ing => {
-      imRader.push({ retId:kilde.retId, kilde:kilde.navn, tilbehoer:kilde.tilbehoer,
+      imRader.push({ retId:kilde.retId, kilde:kilde.navn, tilbehoer:kilde.tilbehoer, dessert:!!kilde.dessert,
                      navn:ing.navn, maengde:ing.maengde, enhed:ing.enhed });
     });
   });
@@ -4427,7 +4558,7 @@ function tegnIngMark(){
   let h = "", sidsteKilde = null;
   imRader.forEach((r, n) => {
     if(r.kilde !== sidsteKilde){
-      h += '<div class="imkilde">' + esc(r.kilde) + (r.tilbehoer ? " (tilbeh\u00f8r)" : "") + '</div>';
+      h += '<div class="imkilde">' + esc(r.kilde) + (r.tilbehoer ? " (tilbeh\u00f8r)" : r.dessert ? " (dessert)" : "") + '</div>';
       sidsteKilde = r.kilde;
     }
     const mk = dagKladde.ingMark[r.retId + "\u0000" + r.navn] || {};
@@ -4480,11 +4611,10 @@ function aabnVaelger(tilstand){
   vaelgTilstand = tilstand;
   vaelgSoeg = ""; vaelgSoegRaa = "";
   document.getElementById("vaelg-soeg").value = "";
-  document.getElementById("vaelg-titel").textContent =
-    tilstand === "tilbehoer" ? "Vælg tilbehør" : "Vælg ret";
-  document.getElementById("vaelg-fortryd").textContent =
-    tilstand === "tilbehoer" ? "Færdig" : "Fortryd";
-  document.getElementById("vaelg-filtre").hidden = tilstand === "tilbehoer";
+  document.getElementById("vaelg-titel").textContent = VAELG_TITEL[tilstand] || "Vælg ret";
+  document.getElementById("vaelg-fortryd").textContent = VAELG_FLER[tilstand] ? "Færdig" : "Fortryd";
+  /* Filtrene (vegetar, nem, fryser, tilbud) er lavet til hovedretter. */
+  document.getElementById("vaelg-filtre").hidden = tilstand === "tilbehoer" || tilstand === "dessert";
   tegnVaelgFiltre();
   tegnVaelgListe();
   show("vaelg-back");
@@ -4525,9 +4655,14 @@ document.getElementById("vaelg-soeg").addEventListener("input", ev => {
 
 function tegnVaelgListe(){
   const tilbehoer = vaelgTilstand === "tilbehoer";
+  const hovedret  = vaelgTilstand === "ret" || vaelgTilstand === "ekstra";
+  const slags     = hovedret ? "ret" : vaelgTilstand;          // ret | tilbehoer | dessert
+  const flerListe = VAELG_FLER[vaelgTilstand] ? dagKladde[VAELG_FLER[vaelgTilstand]] : null;
   const liste = retter.filter(r => {
-    if(!!r.er_tilbehoer !== tilbehoer) return false;
-    if(!tilbehoer){
+    if(retSlags(r) !== slags) return false;
+    /* Den første hovedret kan ikke vælges igen som ekstra. */
+    if(vaelgTilstand === "ekstra" && r.id === dagKladde.ret_id) return false;
+    if(hovedret){
       if(vaelgKunFrost && frostLager(r.id) === 0) return false;
       if(vaelgKunTilbud && !tilbudRetKort.has(r.id)) return false;
       for(const n of Object.keys(FILTERNAVNE)){
@@ -4562,12 +4697,12 @@ function tegnVaelgListe(){
     const marker = [r.vegetar && "vegetar", r.nem && "nem", r.agnes_kan_lide && "Agnes"]
       .filter(Boolean).map(t => '<span class="mark">'+t+'</span>').concat(frostMaerke(r.id) || [])
       .join(" ");
-    const valgt = tilbehoer && dagKladde.tilbehoer.some(t => t.id === r.id);
+    const valgt = !!flerListe && flerListe.some(t => t.id === r.id);
     return '<button class="retkort'+(valgt?" valgt":"")+'" data-vaelg="'+r.id+'"><span style="flex:1;min-width:0">'
          +   '<span class="navn">'+(valgt?"✓ ":"")+esc(r.navn)+'</span>'
          +   (marker ? '<span class="under">'+marker+'</span>' : '')
          + '</span><span class="naar">'+(tilbehoer?"":naar)+'</span>'
-         + (tilbehoer ? "" : tilbudStjerne(r.id)) + '</button>';
+         + (hovedret ? tilbudStjerne(r.id) : "") + '</button>';
   }).join("");
 }
 
@@ -4579,11 +4714,12 @@ document.getElementById("vaelg-liste").addEventListener("click", async ev => {
   const valgt = fri ? { id:null, navn:vaelgSoegRaa } : retter.find(x => x.id === b.dataset.vaelg);
   if(!valgt) return;
 
-  if(vaelgTilstand === "tilbehoer"){
+  if(VAELG_FLER[vaelgTilstand]){
     // Flervalg: tryk slår til og fra, og arket bliver stående
-    const i = dagKladde.tilbehoer.findIndex(t => t.id && t.id === valgt.id);
-    if(i > -1) dagKladde.tilbehoer.splice(i, 1);
-    else       dagKladde.tilbehoer.push({ id: valgt.id, navn: valgt.navn });
+    const fl = dagKladde[VAELG_FLER[vaelgTilstand]];
+    const i = fl.findIndex(t => t.id && t.id === valgt.id);
+    if(i > -1) fl.splice(i, 1);
+    else       fl.push({ id: valgt.id, navn: valgt.navn });
     if(fri){
       document.getElementById("vaelg-soeg").value = "";
       vaelgSoeg = ""; vaelgSoegRaa = "";
@@ -4698,10 +4834,19 @@ function ingKilder(m){
   if(!m) return [];
   const ud = [];
   if(m.ret_id) ud.push({ retId:m.ret_id, navn:m.ret_navn || "Retten", tilbehoer:false });
+  if(m.saerlig) listeAf(m.ekstra_retter).forEach(t => {
+    if(t.id) ud.push({ retId:t.id, navn:t.navn, tilbehoer:false });
+  });
   (m.tilbehoer || []).forEach(t => {
     if(t.id) ud.push({ retId:t.id, navn:t.navn, tilbehoer:true });
   });
-  return ud.filter(k => ingredienserFor(k.retId).length);
+  dagDesserter(m).forEach(t => {
+    if(t.id) ud.push({ retId:t.id, navn:t.navn, tilbehoer:false, dessert:true });
+  });
+  /* Samme ret to steder på dagen (fx valgt både som hovedret og dessert)
+     tælles kun én gang — ellers ville dens ingredienser stå dobbelt. */
+  const set = new Set();
+  return ud.filter(k => !set.has(k.retId) && set.add(k.retId) && ingredienserFor(k.retId).length);
 }
 
 const ingMarkFor = (dato, retId, navn) =>
@@ -4727,6 +4872,12 @@ function dagensRetIder(k){
   if(!k) return s;
   if(k.ret_id) s.add(k.ret_id);
   (Array.isArray(k.tilbehoer) ? k.tilbehoer : []).forEach(t => { if(t && t.id) s.add(t.id); });
+  /* v3.20.0: på en særlig dag hører de ekstra hovedretter og desserterne
+     også til dagen. Samme regel står i push-afsender og opgaver-nu. */
+  if(k.saerlig){
+    (Array.isArray(k.ekstra_retter) ? k.ekstra_retter : []).forEach(t => { if(t && t.id) s.add(t.id); });
+    (Array.isArray(k.desserter) ? k.desserter : []).forEach(t => { if(t && t.id) s.add(t.id); });
+  }
   return s;
 }
 
@@ -4736,13 +4887,16 @@ function beregnIndkoeb(fredag){
   for(let i = 0; i < 7; i++){
     const d = addDays(fredag, i), ds = iso(d);
     const m = madplanFor(ds);
-    if(!m || !m.ret_navn) continue;
+    const hovedretter = dagHovedretter(m), desserter = dagDesserter(m);
+    if(!m || (!hovedretter.length && !desserter.length)) continue;
 
     const tilbehoer = (m.tilbehoer || []).map(t => t.navn).join(", ");
     dage.push({
       dag: UGEDAGE_KORT[(d.getDay() + 6) % 7], dato: d.getDate(),
-      navn: m.ret_navn, tilbehoer, frost: !!m.frost, portioner: m.portioner || 1,
-      fraFryser: m.frost_reserveret || 0
+      navn: ogListe(hovedretter.map(r => r.navn)) || "Dessert", tilbehoer, frost: !!m.frost, portioner: m.portioner || 1,
+      fraFryser: m.frost_reserveret || 0,
+      saerlig: m.saerlig ? (m.saerlig_navn || "Særlig dag") : "",
+      desserter: desserter.map(r => r.navn).join(", ")
     });
 
     /* "Frost eller rest" gælder kun hovedretten. Vælger man tilbehør til
@@ -4751,9 +4905,23 @@ function beregnIndkoeb(fredag){
        tilbehøret og ikke til selve retten.                            */
     const kilder = [];
     if(!m.frost && m.ret_id) kilder.push({ id:m.ret_id, kilde:m.ret_navn });
-    (m.tilbehoer || []).forEach(t => {
-      if(t.id) kilder.push({ id:t.id, kilde:t.navn + " (tilbehør til " + m.ret_navn + ")" });
+    /* De ekstra hovedretter på en særlig dag. "Frost eller rest" gælder
+       kun den første, så de andre skal altid købes ind. */
+    hovedretter.slice(m.ret_navn ? 1 : 0).forEach(r => {
+      if(r.id) kilder.push({ id:r.id, kilde:r.navn });
     });
+    const tilHvad = m.saerlig && m.saerlig_navn ? m.saerlig_navn : (m.ret_navn || "dagen");
+    (m.tilbehoer || []).forEach(t => {
+      if(t.id) kilder.push({ id:t.id, kilde:t.navn + " (tilbehør til " + tilHvad + ")" });
+    });
+    desserter.forEach(r => {
+      if(r.id) kilder.push({ id:r.id, kilde:r.navn + " (dessert)" });
+    });
+    /* Samme ret to gange på samme dag skal ikke købes dobbelt. */
+    const set = new Set();
+    for(let j = kilder.length - 1; j >= 0; j--){
+      if(set.has(kilder[j].id)) kilder.splice(j, 1); else set.add(kilder[j].id);
+    }
     if(!kilder.length) continue;
     kilder.forEach(kilde => {
       ingredienserFor(kilde.id).forEach(ing => {
@@ -4825,10 +4993,11 @@ function renderIndkoeb(){
   if(dage.length){
     h += '<div class="iretter"><div class="overskrift">Ugens retter</div>' + dage.map(d =>
       '<div class="iret"><span class="d">' + d.dag + ' ' + d.dato + '.</span>'
-      + '<span class="r">' + esc(d.navn)
+      + '<span class="r">' + (d.saerlig ? '<span class="ekstra">★ ' + esc(d.saerlig) + ': </span>' : "") + esc(d.navn)
       + (d.fraFryser ? " ❄×" + d.fraFryser
                      : (d.portioner > 1 ? " ×" + d.portioner : "") + (d.frost ? " ❄" : ""))
       + (d.tilbehoer ? '<span class="ekstra"> med ' + esc(d.tilbehoer) + '</span>' : "")
+      + (d.desserter ? '<span class="ekstra"> · dessert: ' + esc(d.desserter) + '</span>' : "")
       + '</span></div>').join("") + '</div>';
   } else {
     h += '<div class="iretter"><div class="tom">Der er ikke planlagt noget i denne uge.</div></div>';
@@ -4911,9 +5080,10 @@ function indkoebSomTekst(){
   const linjer = ["Madplan " + s0.getDate() + ". " + MAANEDER[s0.getMonth()]
                   + " – " + s1.getDate() + ". " + MAANEDER[s1.getMonth()], ""];
 
-  dage.forEach(d => linjer.push(d.dag + " " + d.dato + ".: " + d.navn
+  dage.forEach(d => linjer.push(d.dag + " " + d.dato + ".: " + (d.saerlig ? d.saerlig + ": " : "") + d.navn
     + (d.fraFryser ? " ×" + d.fraFryser : (d.portioner > 1 ? " ×" + d.portioner : ""))
     + (d.tilbehoer ? " med " + d.tilbehoer : "")
+    + (d.desserter ? " · dessert: " + d.desserter : "")
     + (d.fraFryser ? " (" + d.fraFryser + " fra fryseren)" : d.frost ? " (frost eller rest)" : "")));
 
   linjer.push("", "KØB");
@@ -5687,12 +5857,15 @@ document.addEventListener("visibilitychange", () => {
    ======================================================================= */
 function madFor(ds){
   const m = madplanFor(ds);
-  if(!m || !m.ret_navn) return null;
+  const hovedretter = dagHovedretter(m), desserter = dagDesserter(m);
+  if(!m || (!hovedretter.length && !desserter.length)) return null;
   return {
-    navn: m.ret_navn,
+    navn: ogListe(hovedretter.map(r => r.navn)) || desserter.map(r => r.navn).join(", "),
     tilbehoer: (m.tilbehoer || []).map(t => t.navn).join(", "),
     frost: !!m.frost,
-    portioner: m.portioner || 1
+    portioner: m.portioner || 1,
+    saerligNavn: m.saerlig ? (m.saerlig_navn || "Særlig dag") : "",
+    desserter: hovedretter.length ? desserter.map(r => r.navn).join(", ") : ""
   };
 }
 
@@ -6612,6 +6785,7 @@ function renderDay(){
     ? '<div class="hoved">' + esc(mad.navn) + (mad.frost ? " ❄" : "")
       + (mad.portioner > 1 ? " ×" + mad.portioner : "") + '</div>'
       + (mad.tilbehoer ? '<div class="til">med ' + esc(mad.tilbehoer) + '</div>' : "")
+      + (mad.desserter ? '<div class="til">Dessert: ' + esc(mad.desserter) + '</div>' : "")
     : '<div class="hoved" style="color:var(--muted);font-weight:400">Ikke planlagt</div>';
 
   const stribe = renderVejrStribe(ds);
@@ -6626,7 +6800,7 @@ function renderDay(){
      /* Tryk paa aftensmaden: hop til madplanen paa netop den dag. Egen
         attribut — data-dag bruges allerede af kalenderens maanedsvisning. */
      +   '<div class="madfelt" data-madtil="' + ds + '" role="button" tabindex="0">'
-     +     '<div class="mini"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 3v8a2 2 0 0 0 2 2h0a2 2 0 0 0 2-2V3M6 13v8"/><path d="M16 3c-1.7 1.2-2 3.4-2 5s.3 3.8 2 5v8"/></svg>Aftensmad</div>'
+     +     '<div class="mini"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 3v8a2 2 0 0 0 2 2h0a2 2 0 0 0 2-2V3M6 13v8"/><path d="M16 3c-1.7 1.2-2 3.4-2 5s.3 3.8 2 5v8"/></svg>' + esc(mad && mad.saerligNavn ? mad.saerligNavn : "Aftensmad") + '</div>'
      +     madIndhold
      +   '</div>';
   if(optoen.length){
@@ -13464,10 +13638,14 @@ function gsFind(q, medTunge){
   if(medTunge){
     const pr = new Map();
     madplanDage.forEach(m => {
-      if(!m.ret_navn || !gsRam(m.ret_navn, q)) return;
-      const n = pr.get(m.ret_navn) || { navn:m.ret_navn, datoer:[] };
-      n.datoer.push(m.dato);
-      pr.set(m.ret_navn, n);
+      /* Alle retter på dagen — også de ekstra hovedretter og desserterne
+         på en særlig dag (v3.20.0). */
+      dagHovedretter(m).concat(dagDesserter(m)).forEach(r => {
+        if(!gsRam(r.navn, q)) return;
+        const n = pr.get(r.navn) || { navn:r.navn, datoer:[] };
+        if(n.datoer.indexOf(m.dato) < 0) n.datoer.push(m.dato);
+        pr.set(r.navn, n);
+      });
     });
     r.madplan = [...pr.values()].map(n => {
       n.datoer.sort((a,b) => a > b ? -1 : 1);          // nyeste først
