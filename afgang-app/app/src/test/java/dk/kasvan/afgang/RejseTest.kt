@@ -342,4 +342,33 @@ class RejseTest {
         assertEquals("07:58", ur(m.ben.afgang))
         assertEquals("08:04", ur(f.alternativ!!.first().afgang))
     }
+
+    @Test fun hjemme600MeterFraStationenErIkkeOmbord() {
+        val nu = t("07:20")
+        val hjem = Pos(55.7905, 12.1610, 15f, 0f, nu)   // ca. 600 m fra Ølstykke St.
+        val p = plan(udNet(), Retning.UD, nu)
+        val f = Følge(Planlæg.bedste(p, nu) { 8 }!!, Retning.UD, låst = false, startPos = hjem, startTid = nu)
+        val a = f.rejse.afgang
+        var n = nu
+        while (n <= a + 3 * 60000 && f.fase != Fase.SLUT) {
+            Følger.skridt(f, p, n, hjem.copy(tid = n)) { 8 }
+            assertTrue("må ikke tro du er i toget", f.fase != Fase.KØRER)
+            n += 15000
+        }
+        assertEquals("blev", f.slutGrund)
+    }
+
+    @Test fun gårManTilStationenOgKommerForSentTagerDenNæste() {
+        val nu = t("07:20")
+        val hjem = Pos(55.7905, 12.1610, 15f, 0f, nu)
+        val p = plan(udNet(), Retning.UD, nu)
+        val f = Følge(Planlæg.bedste(p, nu) { 8 }!!, Retning.UD, låst = false, startPos = hjem, startTid = nu)
+        val første = f.rejse.afgang
+        // Du går, men når kun halvvejs, før toget kører
+        val halvvejs = Pos((hjem.lat + Stops.ØLSTYKKE.lat) / 2, (hjem.lon + Stops.ØLSTYKKE.lon) / 2, 15f, 1.3f, 0)
+        Følger.skridt(f, p, første - 4 * 60000, halvvejs.copy(tid = første - 4 * 60000)) { 4 }
+        Følger.skridt(f, p, første + 2 * 60000, halvvejs.copy(tid = første + 2 * 60000)) { 4 }
+        assertEquals(Fase.VENTER, f.fase)
+        assertTrue(f.rejse.afgang > første)
+    }
 }

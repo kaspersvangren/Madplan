@@ -91,6 +91,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         val mørk = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         c = Farver(mørk)
+        setContentView(skelet())
         @Suppress("DEPRECATION")
         window.statusBarColor = c.luft
         @Suppress("DEPRECATION")
@@ -105,7 +106,6 @@ class MainActivity : Activity() {
                 window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
             }
         }
-        setContentView(skelet())
     }
 
     override fun onResume() {

@@ -68,10 +68,14 @@ object Følger {
         // Snævert: kontoret ligger få hundrede meter fra letbanen
         val vedStop = stops.any { Geo.afstand(pos, it) <= 120.0 + minOf(pos.nøjagtighed.toDouble(), 80.0) }
         val fraStop = stops.minOfOrNull { Geo.afstand(pos, it) } ?: Double.MAX_VALUE
-        val tætPåKøretøj = (Geo.fraKøretøj(pos, b, nu) ?: Double.MAX_VALUE) < 2500.0
-        val hurtig = (pos.fart ?: 0f) >= 6f
+        val fraKøretøj = Geo.fraKøretøj(pos, b, nu) ?: Double.MAX_VALUE
+        // Ombord kræver BEVÆGELSE: fart som et tog (over 18 km/t) tæt på hvor køretøjet er —
+        // eller at du to minutter efter afgang er langt fra stoppet, der hvor køretøjet er.
+        // Kun afstand er ikke nok: bor du 600 m fra stationen, er du "tæt på toget", når det kører.
+        val hurtig = (pos.fart ?: 0f) >= 5f && fraKøretøj < 2500.0
+        val kørtMed = nu >= b.afgang + 2 * MINUT && fraStop > 1500.0 && fraKøretøj < 1200.0
         return when {
-            nu >= b.afgang - MINUT && fraStop > 500.0 && (tætPåKøretøj || hurtig) && nu <= b.ankomst + 2 * MINUT -> Hvor.OMBORD
+            nu >= b.afgang - MINUT && nu <= b.ankomst + 2 * MINUT && fraStop > 300.0 && (hurtig || kørtMed) -> Hvor.OMBORD
             vedStop -> Hvor.VED_STOP
             !f.flyttet -> Hvor.HJEMME
             else -> Hvor.PÅ_VEJ
@@ -83,8 +87,8 @@ object Følger {
         if (f.fase == Fase.SLUT) return emptyList()
         val ev = ArrayList<Hændelse>()
         val frisk = pos?.takeIf { nu - it.tid < 3 * MINUT }
-        if (frisk != null && f.startPos != null &&
-            Geo.afstand(frisk, f.startPos) > maxOf(250.0, frisk.nøjagtighed * 1.5)) f.flyttet = true
+        if (f.startPos == null) f.flyttet = true   // ukendt start: vi kan ikke se, om du er blevet
+        else if (frisk != null && Geo.afstand(frisk, f.startPos) > maxOf(250.0, frisk.nøjagtighed * 1.5)) f.flyttet = true
 
         f.rejse = Planlæg.opdater(f.rejse, plan)
 
@@ -279,7 +283,8 @@ object Følger {
      * hvor det burde være nu. Kun hvis ét køretøj passer tydeligt.
      */
     fun findOmbord(plan: Plan, pos: Pos, nu: Long): Følge? {
-        if ((pos.fart ?: 0f) < 3f && pos.nøjagtighed > 200f) return null
+        // Kun når du tydeligt kører: fart som et køretøj og en nogenlunde præcis position
+        if ((pos.fart ?: 0f) < 4f || pos.nøjagtighed > 300f) return null
         data class Kandidat(val rejse: Rejse, val indeks: Int, val afstand: Double)
         val k = ArrayList<Kandidat>()
         for (rd in plan.ruter) {
