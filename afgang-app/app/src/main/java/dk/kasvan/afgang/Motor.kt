@@ -331,27 +331,10 @@ object Motor {
             }
         }
         val søgFraFør = f == null && (sted == Sted.ANDET || sted == Sted.UNDERVEJS)   // måske allerede på vej: se 40 min tilbage
-        var søgninger = ruter.flatMap { r ->
-            Planlæg.søgninger(r, visFlere) { s ->
-                tidligste["${s.fra.id}|${s.til.id}"] ?: if (søgFraFør) nu - 40 * MINUT else null
-            }
-        }.distinctBy { it.nøgle }.map { if (søgFraFør) it.copy(sider = it.sider + 1) else it }
-        if (f != null) søgninger = søgninger.filter { nødvendig(it, f) }
-
-        val fejlListe = ArrayList<String>()
-        val ingen = ArrayList<String>()
-        var lykkedes = 0
-        for (s in søgninger) {
-            try {
-                lager.flet(s, Rejseplan.hent(net, s), nu)
-                lykkedes++
-            } catch (e: RejseplanFejl) {
-                if (e.ingenForbindelse) { lager.flet(s, emptyList(), nu); lykkedes++; ingen += s.fra.kort }
-                else fejlListe += (e.message ?: e.kode)
-            } catch (e: Exception) {
-                fejlListe += (e.message ?: e.javaClass.simpleName)
-            }
-        }
+        val r = Hentning.hent(net, lager, ruter, visFlere, nu, tidligste, søgFraFør) { s -> f == null || nødvendig(s, f) }
+        val lykkedes = r.lykkedes
+        val fejlListe = r.fejl
+        val ingen = r.ingen
         forsøgt = nu
         if (lykkedes > 0) hentet = nu
         if (lykkedes > 0 && søgFraFør) sidstBagud = nu

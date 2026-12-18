@@ -1,5 +1,8 @@
 # Afgang — nyt i hver version
 
+## 1.1.2
+Turen på arbejde kunne vise "Ingen afgange": letbanerne blev hentet fra nu og rakte ikke frem til, at toget var i Herlev. Nu hentes vejen videre fra det tidspunkt, du er fremme ved skiftet, og en time frem.
+
 ## 1.1.1
 Står du på perronen, står der hvornår toget kører — ikke "Gå nu". Prikken står på stoppet.
 Ingen hvid kant om kortet i mørkt tema.

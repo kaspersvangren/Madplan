@@ -218,3 +218,68 @@ object Planlæg {
     fun opdater(rejse: Rejse, plan: Plan): Rejse =
         rejse.copy(ben = rejse.ben.map { plan.alle[it.nøgle] ?: it })
 }
+
+/* ═══════════════════════════════════════════════════════════════════════
+   Hentningen — i to trin.
+
+   Rejseplanen giver de næste 6 afgange fra det tidspunkt, der spørges om.
+   Spørger man om vejen videre fra "nu", rækker den kun en halv time frem —
+   og på vej på arbejde er du først i Herlev 20-25 min efter Ølstykke. Så
+   passede ingen letbane, og listen var tom. Derfor: først første ben, og så
+   vejen videre fra det tidspunkt, det første køretøj er fremme.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+class HentResultat(val lykkedes: Int, val fejl: List<String>, val ingen: List<String>)
+
+object Hentning {
+    private const val MINUT = 60000L
+
+    /**
+     * @param tidligste søg fra dette tidspunkt for bestemte strækninger ("fra|til") — ben du sidder i
+     * @param bagud     du er måske allerede på vej: se 40 min tilbage på alle strækninger
+     * @param nødvendig under en tur hentes kun det, der stadig betyder noget
+     */
+    fun hent(
+        net: Net, lager: Lager, ruter: List<Rute>, flere: Boolean, nu: Long,
+        tidligste: Map<String, Long> = emptyMap(), bagud: Boolean = false,
+        nødvendig: (Søgning) -> Boolean = { true },
+    ): HentResultat {
+        val fejl = ArrayList<String>()
+        val ingen = ArrayList<String>()
+        var lykkedes = 0
+        val hentet = HashSet<String>()
+        val bagudFra = nu - 40 * MINUT
+
+        fun én(s0: Søgning, fraTid: Long?, sider: Int) {
+            if (!hentet.add(s0.nøgle) || !nødvendig(s0)) return
+            val s = s0.copy(fraTid = fraTid, sider = if (bagud) sider + 1 else sider)
+            try {
+                lager.flet(s, Rejseplan.hent(net, s), nu)
+                lykkedes++
+            } catch (e: RejseplanFejl) {
+                if (e.ingenForbindelse) { lager.flet(s, emptyList(), nu); lykkedes++; ingen += s.fra.kort }
+                else fejl += (e.message ?: e.kode)
+            } catch (e: Exception) {
+                fejl += (e.message ?: e.javaClass.simpleName)
+            }
+        }
+        fun tid(s: Søgning): Long? = tidligste["${s.fra.id}|${s.til.id}"] ?: if (bagud) bagudFra else null
+
+        for (r in ruter) {
+            val ss = Planlæg.søgninger(r, flere)
+            // Trin 1: første køretøj
+            én(ss[0], tid(ss[0]), ss[0].sider)
+            // Hvornår er det første køretøj, du kan nå, fremme ved skiftet?
+            val fra = if (bagud) bagudFra else nu
+            val førsteAnk = lager.ben(ss[0]).filter { !it.aflyst && it.afgang >= fra }.minOfOrNull { it.ankomst }
+            val videreFra = førsteAnk?.let { it - MINUT }?.takeIf { it > nu }
+            // Trin 2: vejen videre — fra når du tidligst er der, og en time frem
+            val sider = if (flere) 3 else 2
+            for (s in ss.drop(1)) {
+                val t = tidligste["${s.fra.id}|${s.til.id}"] ?: if (bagud) bagudFra else videreFra
+                én(s, t, sider)
+            }
+        }
+        return HentResultat(lykkedes, fejl, ingen.distinct())
+    }
+}
