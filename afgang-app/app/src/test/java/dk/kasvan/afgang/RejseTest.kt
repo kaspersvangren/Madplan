@@ -371,4 +371,62 @@ class RejseTest {
         assertEquals(Fase.VENTER, f.fase)
         assertTrue(f.rejse.afgang > første)
     }
+
+    /* ── 1.1.0: undervejs ─────────────────────────────────────────── */
+
+    @Test fun fartRegnesUdAfToMålinger() {
+        val a = Pos(55.72, 12.40, 30f, null, t("16:00"))
+        val b = Pos(55.72, 12.40 + 0.0080, 30f, null, t("16:00") + 30000)   // ca. 500 m på 30 s
+        val f = Geo.fart(a, b)!!
+        assertTrue("ca. 17 m/s, fik $f", f in 14f..20f)
+        // Støj inden for usikkerheden er ikke fart
+        assertEquals(0f, Geo.fart(a, a.copy(lon = 12.4003, tid = a.tid + 30000))!!, 0.001f)
+        // For tæt eller for langt mellem målingerne: ved det ikke
+        assertNull(Geo.fart(a, b.copy(tid = a.tid + 5000)))
+    }
+
+    @Test fun placeringPåStrækningen() {
+        val midt = Pos((Stops.HERLEV_ST.lat + Stops.ØLSTYKKE.lat) / 2, (Stops.HERLEV_ST.lon + Stops.ØLSTYKKE.lon) / 2, 20f, 15f, 0)
+        assertEquals(0.5, Geo.andel(midt, Stops.HERLEV_ST, Stops.ØLSTYKKE), 0.02)
+        assertEquals(0.0, Geo.andel(pos(Stops.HERLEV_ST, tid = 0), Stops.HERLEV_ST, Stops.ØLSTYKKE), 0.01)
+        // Før start og efter mål låses til enderne
+        assertEquals(1.0, Geo.andel(Pos(55.82, 12.10, 20f, 0f, 0), Stops.HERLEV_ST, Stops.ØLSTYKKE), 0.0)
+    }
+
+    @Test fun bevægelseVinderOverSted() {
+        // I toget 1 km før Ølstykke kl. 16:20 — det er hjemturen, ikke "på arbejde"
+        val iToget = Pos(55.7880, 12.1750, 20f, 17f, t("16:20"))
+        assertEquals(Sted.UNDERVEJS, stedFor(iToget))
+        assertEquals(Retning.HJEM, retningFor(stedFor(iToget), t("16:20")))
+        // Står du stille samme sted, er du ved Ølstykke
+        assertEquals(Sted.ØLSTYKKE, stedFor(iToget.copy(fart = 0f)))
+    }
+
+    @Test fun jegSidderIListerKøretøjerDerKører() {
+        val p = plan()
+        val n = t("15:47")
+        val liste = Følger.undervejs(p, null, n)
+        // Letbanerne 15:42 (→15:52) og 15:36 (→15:46 er fremme) — kun 15:42 kører; H 15:38→15:46 er fremme
+        assertTrue(liste.any { it.ben[0].linje == "L" && ur(it.ben[0].afgang) == "15:42" })
+        assertTrue(liste.none { ur(it.ben[0].afgang) == "15:36" })
+        // Med position: den nærmeste først
+        val iLetbanen = midtvejs(Stops.GLADSAXE_L, Stops.HERLEV_L, 0.5, n)
+        assertEquals("15:42", ur(Følger.undervejs(p, iLetbanen, n).first().ben[0].afgang))
+        // "Jeg sidder i" giver en låst tur i køretøjet
+        val f = Følger.ombord(liste.first(), Retning.HJEM, null, n, låst = true)
+        assertEquals(Fase.KØRER, f.fase)
+        assertTrue(f.låst)
+    }
+
+    @Test fun findOmbordITogetPåVejHjem() {
+        val p = plan()
+        // I C 15:53 fra Herlev mod Ølstykke kl. 16:04 — omtrent halvvejs, i fart
+        val n = t("16:04")
+        val c = p.rute("Herlev")!!.veje.first { it.size == 1 && ur(it[0].afgang) == "15:53" }
+        val her = Pos((Stops.HERLEV_ST.lat + Stops.ØLSTYKKE.lat) / 2, (Stops.HERLEV_ST.lon + Stops.ØLSTYKKE.lon) / 2, 60f, 16f, n)
+        val f = Følger.findOmbord(p, her, n)
+        assertNotNull(f)
+        assertEquals(c[0].nøgle, f!!.rejse.ben[0].nøgle)
+        assertEquals(1, f.rejse.fraTrin)
+    }
 }

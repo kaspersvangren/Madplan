@@ -19,6 +19,7 @@ object Besked {
     private const val VARSEL_ID = 2
     private const val KANAL_TUR = "tur"
     private const val KANAL_VARSEL = "varsel"
+    const val KANAL_APP = "app"
 
     fun kanaler(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
@@ -32,6 +33,10 @@ object Besked {
             description = "Når dit køretøj bliver aflyst, eller du ikke når skiftet"
             enableVibration(true)
             vibrationPattern = longArrayOf(0, 350, 180, 350)
+            setSound(null, null)
+        })
+        nm.createNotificationChannel(NotificationChannel(KANAL_APP, "Nye versioner", NotificationManager.IMPORTANCE_LOW).apply {
+            description = "Når Afgang er opdateret, eller en ny version venter på et tryk"
             setSound(null, null)
         })
     }

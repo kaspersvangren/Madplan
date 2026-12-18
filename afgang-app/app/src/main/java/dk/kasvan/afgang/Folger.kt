@@ -278,44 +278,59 @@ object Følger {
 
     /* ── når appen åbnes undervejs ────────────────────────────────── */
 
-    /**
-     * Sidder du allerede i et tog eller en letbane, når du åbner appen, findes køretøjet ud fra
-     * hvor det burde være nu. Kun hvis ét køretøj passer tydeligt.
-     */
-    fun findOmbord(plan: Plan, pos: Pos, nu: Long): Følge? {
-        // Kun når du tydeligt kører: fart som et køretøj og en nogenlunde præcis position
-        if ((pos.fart ?: 0f) < 4f || pos.nøjagtighed > 300f) return null
-        data class Kandidat(val rejse: Rejse, val indeks: Int, val afstand: Double)
+    private class Kandidat(val rejse: Rejse, val afstand: Double)
+
+    /** Alle køretøjer på dine ruter, der kører lige nu — hver som en rejse fra det ben og videre */
+    private fun kandidater(plan: Plan, pos: Pos?, nu: Long): List<Kandidat> {
         val k = ArrayList<Kandidat>()
+        val set = HashSet<String>()
         for (rd in plan.ruter) {
             for (a in rd.første) {
-                if (a.aflyst || nu < a.afgang || nu > a.ankomst) continue
-                val d = Geo.fraKøretøj(pos, a, nu) ?: continue
+                if (a.aflyst || nu < a.afgang || nu > a.ankomst || !set.add(a.nøgle)) continue
                 val r = Planlæg.koblÉn(rd, a) ?: continue
-                k += Kandidat(r.rejse(), 0, d)
+                k += Kandidat(r.rejse(), pos?.let { Geo.fraKøretøj(it, a, nu) } ?: Double.MAX_VALUE)
             }
             for (v in rd.veje) {
                 for ((j, b) in v.withIndex()) {
-                    if (b.aflyst || nu < b.afgang || nu > b.ankomst) continue
-                    val d = Geo.fraKøretøj(pos, b, nu) ?: continue
+                    if (b.aflyst || nu < b.afgang || nu > b.ankomst || !set.add(b.nøgle)) continue
                     val rest = v.drop(j)
                     val krav = if (rest.size == 2) listOf(SKIFT_BALLERUP) else emptyList()
-                    k += Kandidat(Rejse(rd.rute, rest, krav, 1 + j), 0, d)
+                    k += Kandidat(Rejse(rd.rute, rest, krav, 1 + j), pos?.let { Geo.fraKøretøj(it, b, nu) } ?: Double.MAX_VALUE)
                 }
             }
         }
-        val gode = k.filter { it.afstand < 2000.0 }.sortedBy { it.afstand }
+        return k.sortedBy { it.afstand }
+    }
+
+    /**
+     * Køretøjer du kan sidde i lige nu — til "Jeg sidder i …", når appen ikke selv kan afgøre det.
+     * Nærmest først, hvis positionen kendes; ellers dem der kørte senest.
+     */
+    fun undervejs(plan: Plan, pos: Pos?, nu: Long): List<Rejse> {
+        val k = kandidater(plan, pos, nu)
+        val sorteret = if (pos == null) k.sortedByDescending { it.rejse.ben[0].afgang } else k
+        return sorteret.filter { pos == null || it.afstand < 6000.0 }.take(4).map { it.rejse }
+    }
+
+    /**
+     * Sidder du allerede i et tog eller en letbane, når du åbner appen, findes køretøjet ud fra
+     * hvor det burde være nu. Kun når du tydeligt kører, og kun hvis ét køretøj passer tydeligt.
+     */
+    fun findOmbord(plan: Plan, pos: Pos, nu: Long): Følge? {
+        if (!iBevægelse(pos) || pos.nøjagtighed > 500f) return null
+        val gode = kandidater(plan, pos, nu).filter { it.afstand < 2000.0 }
         if (gode.isEmpty()) return null
-        // To køretøjer lige tæt på (fx C og H på samme strækning): ikke tydeligt nok
+        // To forskellige linjer lige tæt på (fx C og H på samme strækning): ikke tydeligt nok
         if (gode.size > 1 && gode[1].afstand - gode[0].afstand < 400.0 &&
-            gode[1].rejse.ben[0].nøgle != gode[0].rejse.ben[0].nøgle) {
-            if (gode[0].rejse.ben[0].linje != gode[1].rejse.ben[0].linje) return null
-        }
-        val valgt = gode[0]
-        return Følge(valgt.rejse, plan.retning, låst = false, startPos = pos, startTid = nu).apply {
+            gode[0].rejse.ben[0].linje != gode[1].rejse.ben[0].linje) return null
+        return ombord(gode[0].rejse, plan.retning, pos, nu, låst = false)
+    }
+
+    /** En følge, der starter i køretøjet — fra findOmbord eller fordi du selv valgte det */
+    fun ombord(r: Rejse, retning: Retning, pos: Pos?, nu: Long, låst: Boolean): Følge =
+        Følge(r, retning, låst = låst, startPos = pos, startTid = nu).apply {
             fase = Fase.KØRER
-            indeks = valgt.indeks
+            indeks = 0
             flyttet = true
         }
-    }
 }

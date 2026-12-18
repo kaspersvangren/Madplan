@@ -16,6 +16,9 @@ class App : Application() {
                 }
             } else {
                 try { stopService(i) } catch (e: Exception) {}
+                // Turen er slut: et godt tidspunkt at tjekke og installere en ny version
+                Updater.check(this, force = true)
+                Updater.installérHvisMuligt(this, vent = 5000L)
             }
         }
         Motor.start()

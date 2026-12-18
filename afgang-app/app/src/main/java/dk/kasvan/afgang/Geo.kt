@@ -44,16 +44,55 @@ object Geo {
         return Pair(fra.lat + (til.lat - fra.lat) * f, fra.lon + (til.lon - fra.lon) * f)
     }
 
+    /**
+     * Fart i m/s ud fra to målinger, når telefonen ikke selv giver den (det gør den sjældent,
+     * når positionen kommer fra mobilnettet inde i et tog). Små spring inden for målingernes
+     * usikkerhed tæller ikke som bevægelse.
+     */
+    fun fart(a: Pos, b: Pos): Float? {
+        val dt = (b.tid - a.tid) / 1000.0
+        if (dt < 15.0 || dt > 180.0) return null
+        val d = afstand(a, b)
+        if (d < (a.nøjagtighed + b.nøjagtighed).toDouble()) return 0f
+        return (d / dt).toFloat()
+    }
+
+    /** Hvor langt ad strækningen fra → til positionen er, 0..1 (vinkelret ind på linjen) */
+    fun andel(p: Pos, fra: Stop, til: Stop): Double {
+        val kx = cos(Math.toRadians((fra.lat + til.lat) / 2))
+        val bx = (til.lon - fra.lon) * kx
+        val by = til.lat - fra.lat
+        val px = (p.lon - fra.lon) * kx
+        val py = p.lat - fra.lat
+        val l2 = bx * bx + by * by
+        if (l2 == 0.0) return 0.0
+        return ((px * bx + py * by) / l2).coerceIn(0.0, 1.0)
+    }
+
+    /** Hvor langt køretøjet burde være ifølge tiderne (med realtid), 0..1 */
+    fun tidsandel(b: Ben, nu: Long): Double {
+        val varighed = (b.ankomst - b.afgang).coerceAtLeast(60000L)
+        return ((nu - b.afgang).toDouble() / varighed).coerceIn(0.0, 1.0)
+    }
+
     /** Afstand fra positionen til hvor køretøjet burde være nu */
     fun fraKøretøj(p: Pos, b: Ben, nu: Long): Double? =
         forventet(b, nu)?.let { (lat, lon) -> afstand(p.lat, p.lon, lat, lon) }
 }
 
 /** Hvor du er i forhold til ruten — bestemmer retningen, når positionen er tydelig */
-enum class Sted { ØLSTYKKE, GLADSAXE, HERLEV, ANDET, UKENDT }
+enum class Sted { ØLSTYKKE, GLADSAXE, HERLEV, UNDERVEJS, ANDET, UKENDT }
 
+/** Fart som et køretøj (over 18 km/t) */
+fun iBevægelse(p: Pos?): Boolean = (p?.fart ?: 0f) >= 5f
+
+/**
+ * Kører du, er du UNDERVEJS — også de sidste kilometer før Ølstykke eller lige efter Gladsaxe.
+ * Bevægelse vinder over sted; ellers ville toget hjem blive til "på arbejde" ved Stenløse.
+ */
 fun stedFor(p: Pos?): Sted {
     if (p == null) return Sted.UKENDT
+    if (iBevægelse(p)) return Sted.UNDERVEJS
     return when {
         Geo.afstand(p, Stops.ØLSTYKKE) <= Geo.GÅAFSTAND -> Sted.ØLSTYKKE
         Geo.afstand(p, Stops.GLADSAXE_L) <= 2000.0 -> Sted.GLADSAXE

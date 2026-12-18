@@ -48,6 +48,10 @@ class Billede(
     val tomme: List<String>,
     val visAlt: Boolean,
     val visFlere: Boolean,
+    /** Køretøjer der kører lige nu på dine ruter — til "Jeg sidder i …" */
+    val undervejs: List<Rejse>,
+    /** Leder stadig efter det køretøj, du måske sidder i */
+    val leder: Boolean,
 ) {
     fun gåtidFor(r: Rute): Int = gåtid[r.navn] ?: r.standardGang
 }
@@ -86,8 +90,16 @@ object Motor {
     /** Kaldes når en tur starter eller slutter, så Android kan starte/stoppe tjenesten */
     @Volatile var vedFølge: ((Boolean) -> Unit)? = null
 
+    /** Læses af opdateringen: installér aldrig midt i en tur eller mens appen er fremme */
+    @Volatile var følgerNu = false
+        private set
+    @Volatile var skærmFremme = false
+        private set
+
     // Tilstand — kun rørt på motorens tråd
     private var pos: Pos? = null
+    private val historik = ArrayDeque<Pos>()
+    private var sidstBagud = 0L
     private var manuel: Retning? = null
     private var visAlt = false
     private var visFlere = false
@@ -125,8 +137,18 @@ object Motor {
 
     /* ── det skærmen og tjenesten kan bede om ─────────────────────── */
 
-    fun position(p: Pos) = nu {
+    fun position(ny: Pos) = nu {
         val før = pos
+        // Uden fart fra telefonen regnes den ud fra en måling 20 sek. til 2 min. tidligere
+        var p = ny
+        if (p.fart == null) {
+            val ældre = historik.firstOrNull { ny.tid - it.tid in 20_000L..120_000L }
+            val f = ældre?.let { Geo.fart(it, ny) }
+                ?: før?.fart?.takeIf { ny.tid - før.tid < 30_000L }
+            if (f != null) p = p.copy(fart = f)
+        }
+        historik.addLast(p)
+        while (historik.isNotEmpty() && p.tid - historik.first().tid > 180_000L) historik.removeFirst()
         pos = p
         // Første position efter åbning: med det samme, så retning og gåtid passer
         if (før == null) skridt()
@@ -135,6 +157,7 @@ object Motor {
     fun skærm(synlig: Boolean) = nu {
         val var_ = skærmSynlig
         skærmSynlig = synlig
+        skærmFremme = synlig
         if (synlig && !var_) {
             autoStart = !stoppetAfDig
             autoStartFra = System.currentTimeMillis()
@@ -172,6 +195,15 @@ object Motor {
         skridt()
     }
 
+    /** "Jeg sidder i …": du har valgt køretøjet selv */
+    fun følgOmbord(r: Rejse) = nu {
+        val n = System.currentTimeMillis()
+        sætFølge(Følger.ombord(r, sidstRetning ?: Retning.HJEM, pos, n, låst = true))
+        autoStart = false
+        tvungen = true
+        skridt()
+    }
+
     fun stopFølg() = nu {
         stoppetAfDig = true
         autoStart = false
@@ -182,6 +214,7 @@ object Motor {
     private fun sætFølge(f: Følge) {
         val før = følge != null
         følge = f
+        følgerNu = true
         sidstSlut = null
         if (!før) vedFølge?.invoke(true)
     }
@@ -189,6 +222,7 @@ object Motor {
     private fun slutFølge(grund: String) {
         if (følge == null) return
         følge = null
+        følgerNu = false
         sidstSlut = grund
         vedFølge?.invoke(false)
     }
@@ -255,9 +289,14 @@ object Motor {
     }
 
     private fun prøvAutoStart(plan: Plan, retning: Retning, sted: Sted, p: Pos?, nu: Long, gåtid: (Rute) -> Int) {
-        // Allerede på vej? Så find køretøjet du sidder i
-        if (p != null && sted == Sted.ANDET) {
+        // Allerede på vej? Så find køretøjet du sidder i — men først når afgangene fra de sidste
+        // 40 minutter er hentet; ellers leder den blandt de forkerte og giver op for tidligt
+        if (p != null && (sted == Sted.ANDET || sted == Sted.UNDERVEJS)) {
+            if (sidstBagud < autoStartFra) { tvungen = true; return }
             Følger.findOmbord(plan, p, nu)?.let { sætFølge(it); autoStart = false; return }
+            if (nu - autoStartFra > 3 * MINUT) autoStart = false
+            else if (nu - sidstBagud > 30_000L) tvungen = true   // nye afgange og nye positioner, mens den leder
+            return
         }
         if (p == null) {
             // Uden position følges der ikke af sig selv — du kan stadig trykke på en afgang
@@ -291,7 +330,7 @@ object Motor {
                 tidligste[k] = minOf(tidligste[k] ?: Long.MAX_VALUE, b.planlagt - 5 * MINUT)
             }
         }
-        val søgFraFør = f == null && sted == Sted.ANDET   // måske allerede på vej: se 40 min tilbage
+        val søgFraFør = f == null && (sted == Sted.ANDET || sted == Sted.UNDERVEJS)   // måske allerede på vej: se 40 min tilbage
         var søgninger = ruter.flatMap { r ->
             Planlæg.søgninger(r, visFlere) { s ->
                 tidligste["${s.fra.id}|${s.til.id}"] ?: if (søgFraFør) nu - 40 * MINUT else null
@@ -315,6 +354,7 @@ object Motor {
         }
         forsøgt = nu
         if (lykkedes > 0) hentet = nu
+        if (lykkedes > 0 && søgFraFør) sidstBagud = nu
         fejl = fejlListe.firstOrNull()
         tomme = ingen.distinct()
         henter = false
@@ -342,7 +382,8 @@ object Motor {
     private fun udgivHurtigt() {
         billede?.let { b ->
             val ny = Billede(b.retning, b.sted, b.manuelRetning, b.blokke, b.fraSkift, b.bedste, b.følge, b.sidstSlut, b.pos,
-                b.gåtid, b.gåtidKendt, b.hentet, b.forsøgt, b.næsteHent, true, b.fejl, b.tomme, b.visAlt, b.visFlere)
+                b.gåtid, b.gåtidKendt, b.hentet, b.forsøgt, b.næsteHent, true, b.fejl, b.tomme, b.visAlt, b.visFlere,
+                b.undervejs, b.leder)
             billede = ny
             lyttere.forEach { it(ny) }
         }
@@ -357,7 +398,10 @@ object Motor {
             val tid = System.currentTimeMillis()
             val rækker = if (fraSkift) Planlæg.rækkerFraSkift(plan, tid) else Planlæg.rækker(plan, tid)
             val blokke = Planlæg.blokke(rækker).take(if (visFlere) 14 else 7)
-            val bedste = if (f != null) null else if (fraSkift) fraSkiftBedste(plan, tid, gåtid) else Planlæg.bedste(plan, tid) { gåtid(it) }
+            val undervejs = sted == Sted.UNDERVEJS || sted == Sted.ANDET
+            val bedste = if (f != null || sted == Sted.UNDERVEJS) null
+                         else if (fraSkift) fraSkiftBedste(plan, tid, gåtid) else Planlæg.bedste(plan, tid) { gåtid(it) }
+            val iGang = if (f == null && undervejs && sidstBagud > 0) Følger.undervejs(plan, p, tid) else emptyList()
             val gåPrRute = HashMap<String, Int>()
             Ruter.for_(retning, true).forEach { r -> gåPrRute[r.navn] = gåtid(r) }
             Billede(
@@ -368,6 +412,7 @@ object Motor {
                 hentet = hentet, forsøgt = forsøgt,
                 næsteHent = forsøgt + (if (f != null && nærBeslutning(f, tid)) 30_000L else 60_000L),
                 henter = henter, fejl = fejl, tomme = tomme, visAlt = visAlt, visFlere = visFlere,
+                undervejs = iGang, leder = autoStart && f == null && undervejs,
             )
         }
         udgiv()

@@ -31,7 +31,7 @@ import java.time.Instant
    sekund. Den tegnes kun om, når indholdet reelt er ændret, så intet blinker.
    ═══════════════════════════════════════════════════════════════════════ */
 
-private class Farver(mørk: Boolean) {
+internal class Farver(mørk: Boolean) {
     val luft = if (mørk) 0xFF0B1118.toInt() else 0xFFE9EDF1.toInt()
     val flade = if (mørk) 0xFF151D26.toInt() else 0xFFFFFFFF.toInt()
     val bånd = if (mørk) 0xFF1B2530.toInt() else 0xFFEAEEF2.toInt()
@@ -69,6 +69,11 @@ class MainActivity : Activity() {
     private lateinit var fod: TextView
     private lateinit var opdatering: TextView
     private var pulsAnim: ValueAnimator? = null
+    private fun diagram(data: Linjediagram.Data): Linjediagram =
+        Linjediagram(this, c, mono, monoFed, medium, smal).also { v ->
+            v.sæt(data)
+            levende += { nu -> v.tik(nu, b?.pos) }
+        }
     private var pulsHurtig: Boolean? = null
 
     private val mono = Typeface.MONOSPACE
@@ -115,7 +120,14 @@ class MainActivity : Activity() {
         if (Placering.harLov(this)) Placering.kræv(this, "skærm", 10_000L) else spørgOmLov()
         Updater.listener = { handler.post { visOpdatering() } }
         Updater.check(this)
+        visOpdatering()
         handler.post(tikker)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // Appen er lukket: ligger der en ny version klar, og er du ikke på tur, installeres den nu
+        Updater.installérHvisMuligt(this, vent = 4000L)
     }
 
     override fun onPause() {
@@ -282,6 +294,7 @@ class MainActivity : Activity() {
             r.veje.forEach { v -> v.ben.forEach { d.append(it.nøgle).append(it.afgang) } }
         } }
         x.bedste?.let { d.append("B").append(it.nøgle).append(it.ben.map { b -> "${b.afgang}/${b.ankomst}" }) }
+        d.append("U").append(x.undervejs.map { it.nøgle }).append(x.leder)
         x.følge?.let { f ->
             d.append("F").append(f.rejse.nøgle).append(f.fase).append(f.indeks).append(f.ændringer.size)
                 .append(f.alternativ?.map { it.nøgle }).append(f.senere)
@@ -328,6 +341,7 @@ class MainActivity : Activity() {
 
         // Kortet øverst
         val f = x.følge
+        if (f == null && (x.undervejs.isNotEmpty() || x.leder)) indhold.addView(sidderIKort(x), lp().apply { bottomMargin = dp(14) })
         if (f != null) indhold.addView(følgeKort(x, f), lp(top = 0).apply { bottomMargin = dp(14) })
         else x.bedste?.let { indhold.addView(bedsteKort(x, it), lp().apply { bottomMargin = dp(14) }) }
 
@@ -386,7 +400,7 @@ class MainActivity : Activity() {
         // Det der er skiftet ud — så du kan se, at noget har ændret sig
         f.ændringer.takeLast(3).forEach { æ -> kort.addView(ændringLinje(æ)) }
 
-        trin(kort, r, f.fase, f.indeks, x)
+        kort.addView(diagram(Linjediagram.Data(r, f.fase, f.indeks, x.gåtidFor(r.rute), x.gåtidKendt, følger = true)))
 
         f.alternativ?.let { alt ->
             val l = vandret().apply {
@@ -403,6 +417,33 @@ class MainActivity : Activity() {
         return kort
     }
 
+    /** "Jeg sidder i …": køretøjer på din rute, der kører lige nu. Ét tryk, så følges turen derfra. */
+    private fun sidderIKort(x: Billede): View {
+        val kort = lodret().apply { background = ramme(c.flade, c.blæk); clipToOutline = true }
+        val top = vandret().apply { setBackgroundColor(c.top); setPadding(dp(16), dp(9), dp(16), dp(9)) }
+        top.addView(etiket(if (x.undervejs.isEmpty()) "Leder efter dit tog …" else "Sidder du allerede i …?", Color.WHITE))
+        kort.addView(top)
+        if (x.undervejs.isEmpty()) {
+            kort.addView(tekst("Henter afgangene fra den sidste time.", 13f, c.dæmpet).apply { setPadding(dp(16), dp(12), dp(16), dp(12)) })
+            return kort
+        }
+        x.undervejs.forEachIndexed { k, r ->
+            if (k > 0) kort.addView(View(this).apply { setBackgroundColor(c.skel) }, lp(h = dp(1)))
+            val b0 = r.ben[0]
+            val l = vandret().apply { setPadding(dp(16), dp(11), dp(12), dp(11)) }
+            l.addView(mærke(b0))
+            val midt = lodret().apply { setPadding(dp(12), 0, dp(8), 0) }
+            midt.addView(tekst("${ur(b0.afgang)} fra ${stedNavn(b0.fra)} › ${stedNavn(b0.til)}", 14f, c.blæk))
+            val under = tekst("", 12.5f, c.dæmpet, mono).apply { setPadding(0, dp(3), 0, 0) }
+            levende += { nu -> under.text = "fremme ${stedNavn(r.ben.last().til)} ${ur(r.ankomst)} · ${nedtæl(b0.ankomst, nu).removePrefix("om ")} til ${stedNavn(b0.til)}" }
+            midt.addView(under)
+            l.addView(midt, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            l.addView(knap("Den her", fyldt = true) { Motor.følgOmbord(r) }.apply { setPadding(dp(11), dp(6), dp(11), dp(6)) })
+            kort.addView(l)
+        }
+        return kort
+    }
+
     private fun bedsteKort(x: Billede, r: Rejse): View {
         val kort = lodret().apply { background = ramme(c.flade, c.hårfin); clipToOutline = true }
         val top = vandret().apply { setBackgroundColor(c.bånd); setPadding(dp(16), dp(8), dp(10), dp(8)) }
@@ -414,7 +455,7 @@ class MainActivity : Activity() {
         kort.addView(stor)
         kort.addView(lille)
         levende += { nu -> storLinje(x, r, Fase.VENTER, 0, nu, stor, lille) }
-        trin(kort, r, Fase.VENTER, 0, x, stille = true)
+        kort.addView(diagram(Linjediagram.Data(r, Fase.VENTER, 0, x.gåtidFor(r.rute), x.gåtidKendt, følger = false)))
         kort.addView(fodLinje(r, 0))
         return kort
     }
@@ -466,73 +507,6 @@ class MainActivity : Activity() {
             l.addView(mærke(it))
             l.addView(tekst("  ${ur(it.afgang)}", 13f, c.blæk, mono))
         }
-        return l
-    }
-
-    private fun trin(kort: LinearLayout, r: Rejse, fase: Fase, indeks: Int, x: Billede, stille: Boolean = false) {
-        r.ben.forEachIndexed { j, ben ->
-            kort.addView(trinLinje(ben, j, fase, indeks, stille))
-            if (j < r.ben.size - 1) kort.addView(skiftLinje(r, j, fase, indeks))
-        }
-    }
-
-    private fun trinLinje(ben: Ben, j: Int, fase: Fase, indeks: Int, stille: Boolean): View {
-        val l = vandret().apply {
-            setPadding(dp(16), dp(10), dp(16), dp(10))
-            background = GradientDrawable().apply { setColor(c.flade) }
-        }
-        l.addView(mærke(ben))
-        val midt = lodret().apply { setPadding(dp(12), 0, dp(8), 0) }
-        midt.addView(tekst("${stedNavn(ben.fra)} › ${stedNavn(ben.til)}", 14f, c.blæk))
-        val tider = tekst("", 12.5f, c.dæmpet, mono).apply { setPadding(0, dp(3), 0, 0) }
-        tider.text = tidTekst(ben)
-        midt.addView(tider)
-        l.addView(midt, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        if (!stille) {
-            val st = tekst("", 12.5f, c.dæmpet, mono)
-            levende += { nu ->
-                when {
-                    j < indeks || (j == indeks && fase == Fase.SLUT) -> { st.text = "fremme"; st.setTextColor(c.dæmpet); st.alpha = 0.6f }
-                    j == indeks && fase == Fase.KØRER -> { st.text = "undervejs"; st.setTextColor(c.god); st.alpha = 1f }
-                    j == indeks -> { st.text = nedtæl(ben.afgang, nu); st.setTextColor(c.blæk); st.alpha = 1f }
-                    else -> { st.text = "kl. ${ur(ben.afgang)}"; st.setTextColor(c.dæmpet); st.alpha = 1f }
-                }
-            }
-            l.addView(st)
-            if (j < indeks) l.alpha = 0.6f
-        }
-        return l
-    }
-
-    private fun tidTekst(ben: Ben): CharSequence {
-        val s = android.text.SpannableStringBuilder()
-        s.append(ur(ben.afgang))
-        if (ben.forsinkelse >= 1) farvet(s, " +${ben.forsinkelse}", c.forsinket)
-        s.append(" – ").append(ur(ben.ankomst))
-        if (ben.ankForsinkelse >= 1) farvet(s, if (ben.skønnet) " (+${ben.ankForsinkelse})" else " +${ben.ankForsinkelse}", c.forsinket)
-        return s
-    }
-
-    private fun farvet(s: android.text.SpannableStringBuilder, t: String, farve: Int) {
-        val start = s.length
-        s.append(t)
-        s.setSpan(android.text.style.ForegroundColorSpan(farve), start, s.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-    }
-
-    private fun skiftLinje(r: Rejse, j: Int, fase: Fase, indeks: Int): View {
-        val l = vandret().apply { setBackgroundColor(c.skift); setPadding(dp(16), dp(8), dp(16), dp(8)) }
-        val vent = r.vent(j)
-        val krav = r.krav[j]
-        l.addView(tekst("Skift på ${stedNavn(r.ben[j].til)} · $vent min", 13f, c.dæmpet), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        val dom = tekst("", 13f, c.god, medium)
-        val overstået = indeks > j + 1 || (indeks == j + 1 && fase == Fase.KØRER)
-        when {
-            overstået -> { dom.text = "overstået"; dom.setTextColor(c.dæmpet) }
-            vent < krav -> { dom.text = "for kort"; dom.setTextColor(c.aflyst) }
-            vent < krav + (if (krav == 0) 1 else 3) -> { dom.text = "lige akkurat"; dom.setTextColor(c.stram) }
-            else -> { dom.text = "holder"; dom.setTextColor(c.god) }
-        }
-        l.addView(dom)
         return l
     }
 
@@ -672,6 +646,7 @@ class MainActivity : Activity() {
             under += " · " + when {
                 x.følge != null -> "følger din tur"
                 x.sted == Sted.HERLEV -> "ved Herlev St."
+                x.sted == Sted.UNDERVEJS -> "undervejs"
                 x.gåtidKendt -> {
                     val start = Ruter.for_(x.retning, false).first()
                     "${x.gåtidFor(start)} min til ${start.start.kort}"
@@ -723,11 +698,21 @@ class MainActivity : Activity() {
     /* ── ny version ───────────────────────────────────────────────── */
 
     private fun visOpdatering() {
-        val info = Updater.available
+        // Nyt i den version du lige har fået — vises én gang
+        Updater.nytAtVise(this)?.let { (navn, nyt) ->
+            opdatering.visibility = View.VISIBLE
+            opdatering.text = "Opdateret til $navn" + (if (nyt.isNotBlank()) "\n\n$nyt" else "") + "\n\nTryk for at lukke"
+            opdatering.setOnClickListener { Updater.nytSet(this); visOpdatering() }
+            return
+        }
+        val info = Updater.klar ?: Updater.available
         if (info == null) { opdatering.visibility = View.GONE; return }
         opdatering.visibility = View.VISIBLE
-        opdatering.text = if (Updater.progress >= 0) "Henter version ${info.name} … ${Updater.progress} %"
-                          else "Ny version ${info.name} — tryk for at opdatere"
-        opdatering.setOnClickListener { Updater.downloadAndInstall(this, info) }
+        opdatering.text = when {
+            Updater.progress >= 0 -> "Henter version ${info.name} … ${Updater.progress} %"
+            Updater.klar != null -> "Version ${info.name} er hentet og installeres, når du lukker appen. Tryk for at installere nu."
+            else -> "Ny version ${info.name} — tryk for at hente og installere"
+        }
+        opdatering.setOnClickListener { Updater.installérNu(this) }
     }
 }
