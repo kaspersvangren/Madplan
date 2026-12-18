@@ -429,4 +429,17 @@ class RejseTest {
         assertEquals(c[0].nøgle, f!!.rejse.ben[0].nøgle)
         assertEquals(1, f.rejse.fraTrin)
     }
+
+    @Test fun påPerronenErIkkeGåNu() {
+        val n = t("15:35")
+        assertTrue(Geo.påStop(pos(Stops.GLADSAXE_L, tid = n), Stops.GLADSAXE_L.id, n))
+        // Bussens stop ved Gladsaxe Rådhus tæller også
+        assertTrue(Geo.påStop(pos(Stops.GLADSAXE_BUS, tid = n), Stops.GLADSAXE_L.id, n))
+        // Herlev: letbanen og stationen er samme skift
+        assertTrue(Geo.påStop(pos(Stops.HERLEV_L, tid = n), Stops.HERLEV_ST.id, n))
+        // Kontoret et par hundrede meter væk er ikke perronen
+        assertFalse(Geo.påStop(kontor.copy(tid = n), Stops.GLADSAXE_L.id, n))
+        // En gammel position tæller ikke
+        assertFalse(Geo.påStop(pos(Stops.GLADSAXE_L, tid = n - 10 * 60000), Stops.GLADSAXE_L.id, n))
+    }
 }

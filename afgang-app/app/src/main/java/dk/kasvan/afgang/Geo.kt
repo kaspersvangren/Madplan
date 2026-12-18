@@ -35,6 +35,21 @@ object Geo {
     /** Ved et stoppested (stået af, venter på perronen) */
     fun ved(p: Pos, s: Stop, radius: Double = 400.0) = afstand(p, s) <= radius + minOf(p.nøjagtighed.toDouble(), 300.0)
 
+    /**
+     * Står du ved stoppestedet (på perronen)? Herlev og Gladsaxe Rådhus har hver to stop tæt på
+     * hinanden — letbanen og stationen/bussen — så begge tæller.
+     */
+    fun påStop(p: Pos?, stopId: String, nu: Long): Boolean {
+        if (p == null || nu - p.tid > 3 * 60000L) return false
+        val s = Stops.find(stopId) ?: return false
+        val stops = when (s) {
+            Stops.HERLEV_ST, Stops.HERLEV_L -> listOf(Stops.HERLEV_ST, Stops.HERLEV_L)
+            Stops.GLADSAXE_L, Stops.GLADSAXE_BUS -> listOf(Stops.GLADSAXE_L, Stops.GLADSAXE_BUS)
+            else -> listOf(s)
+        }
+        return stops.any { afstand(p, it) <= 150.0 + minOf(p.nøjagtighed.toDouble(), 80.0) }
+    }
+
     /** Hvor et køretøj cirka er nu, på en lige linje mellem stoppestederne */
     fun forventet(b: Ben, nu: Long): Pair<Double, Double>? {
         val fra = Stops.find(b.fra) ?: return null

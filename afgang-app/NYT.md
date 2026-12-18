@@ -1,5 +1,9 @@
 # Afgang — nyt i hver version
 
+## 1.1.1
+Står du på perronen, står der hvornår toget kører — ikke "Gå nu". Prikken står på stoppet.
+Ingen hvid kant om kortet i mørkt tema.
+
 ## 1.1.0
 Linjediagram: din tur vises som en streg med stoppene, din prik der hvor du er, og en ring der viser hvor toget burde være.
 Åbner du appen i toget, finder den nu det tog du sidder i — eller viser "Sidder du allerede i …?", så du kan vælge det med ét tryk.

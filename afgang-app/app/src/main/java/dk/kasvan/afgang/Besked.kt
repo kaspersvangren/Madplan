@@ -83,9 +83,13 @@ object Besked {
         when (f.fase) {
             Fase.VENTER -> {
                 val gå = ben.afgang - b.gåtidFor(r.rute) * 60000L
-                mål = if (gå > nu) gå else ben.afgang
-                titel = if (gå > nu) "Gå senest ${ur(gå)} · ${benTekst(ben)} fra ${navn(ben.fra)}"
-                        else "Gå nu · ${benTekst(ben)} fra ${navn(ben.fra)}"
+                val påStop = Geo.påStop(b.pos, ben.fra, nu)
+                mål = if (gå > nu && !påStop) gå else ben.afgang
+                titel = when {
+                    påStop -> "${benTekst(ben)} fra ${navn(ben.fra)} · du er der"
+                    gå > nu -> "Gå senest ${ur(gå)} · ${benTekst(ben)} fra ${navn(ben.fra)}"
+                    else -> "Gå nu · ${benTekst(ben)} fra ${navn(ben.fra)}"
+                }
                 tekst = videreTekst(r, 0) + " · " + fremme
             }
             Fase.KØRER -> {

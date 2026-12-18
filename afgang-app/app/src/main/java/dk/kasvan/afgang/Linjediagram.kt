@@ -39,6 +39,8 @@ internal class Linjediagram(
     private var nu = System.currentTimeMillis()
     private var pos: Pos? = null
     private var vistAndel = -1.0
+    /** Står du ved startstoppet, forsvinder gå-stykket, og prikken står på stoppet */
+    private var vedStart = false
 
     private fun dp(v: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, resources.displayMetrics)
     private fun sp(v: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, v, resources.displayMetrics)
@@ -58,6 +60,9 @@ internal class Linjediagram(
     fun tik(tid: Long, p: Pos?) {
         nu = tid
         pos = p
+        val x = d
+        val ved = x != null && x.fase == Fase.VENTER && Geo.påStop(p, x.rejse.ben[0].fra, tid)
+        if (ved != vedStart) { vedStart = ved; requestLayout() }
         invalidate()
     }
 
@@ -68,7 +73,7 @@ internal class Linjediagram(
     private val hSkift get() = dp(60f)
     private val hStykke get() = dp(62f)
 
-    private fun visGå(x: Data) = x.fase == Fase.VENTER
+    private fun visGå(x: Data) = x.fase == Fase.VENTER && !vedStart
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val x = d
@@ -236,7 +241,7 @@ internal class Linjediagram(
             Fase.KØRER -> { val (y0, y1) = stykke[i]; prik(cv, lx, (y0 + (y1 - y0) * vistAndel).toFloat()) }
             Fase.SKIFTER -> prik(cv, lx, knudeY[i])
             Fase.SLUT -> prik(cv, lx, knudeY[n])
-            else -> {}
+            Fase.VENTER -> if (vedStart) prik(cv, lx, knudeY[0])
         }
     }
 

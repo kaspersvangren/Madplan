@@ -374,7 +374,8 @@ class MainActivity : Activity() {
     private fun følgeKort(x: Billede, f: FølgeBillede): View {
         val r = f.rejse
         val forstyrret = f.ændringer.any { it.grund == "aflyst" } || f.alternativ != null
-        val kant = if (forstyrret) c.aflyst else c.blæk
+        // Samme grå som toppen — den lyse tekstfarve gav hvide sider i mørkt tema
+        val kant = if (forstyrret) c.aflyst else c.top
         val kort = lodret().apply { background = ramme(c.flade, kant) ; clipToOutline = true }
 
         val top = vandret().apply {
@@ -419,7 +420,7 @@ class MainActivity : Activity() {
 
     /** "Jeg sidder i …": køretøjer på din rute, der kører lige nu. Ét tryk, så følges turen derfra. */
     private fun sidderIKort(x: Billede): View {
-        val kort = lodret().apply { background = ramme(c.flade, c.blæk); clipToOutline = true }
+        val kort = lodret().apply { background = ramme(c.flade, c.top); clipToOutline = true }
         val top = vandret().apply { setBackgroundColor(c.top); setPadding(dp(16), dp(9), dp(16), dp(9)) }
         top.addView(etiket(if (x.undervejs.isEmpty()) "Leder efter dit tog …" else "Sidder du allerede i …?", Color.WHITE))
         kort.addView(top)
@@ -467,7 +468,13 @@ class MainActivity : Activity() {
             Fase.VENTER -> {
                 val gå = ben.afgang - x.gåtidFor(r.rute) * 60000L
                 val fra = stedNavn(ben.fra)
-                if (nu < gå) {
+                val påStop = Geo.påStop(b?.pos, ben.fra, nu)
+                if (påStop && nu < ben.afgang) {
+                    // Du står der allerede: intet "gå nu", bare hvornår den kører
+                    stor.text = "${ben.linje} afgår ${nedtæl(ben.afgang, nu)}"
+                    stor.setTextColor(if (ben.afgang - nu < 60_000L) c.stram else c.blæk)
+                    lille.text = "Du er ved $fra · kl. ${ur(ben.afgang)}"
+                } else if (nu < gå) {
                     stor.text = "Gå ${nedtæl(gå, nu)}"
                     stor.setTextColor(c.blæk)
                     lille.text = "${ben.linje} ${ur(ben.afgang)} fra $fra · ${x.gåtidFor(r.rute)} min at gå" + if (!x.gåtidKendt) " (anslået)" else ""
